@@ -274,7 +274,7 @@ Asset manifest cột: asset_id,path,type,author,source,license,attribution,dimen
 |---|---|---|---|
 | 0 — FOUNDATION *(Đã kiểm thử headless, scene đồ họa và Windows x64)* | tạo Godot project, version, renderer, input map, thư mục, gitignore; baseline migration table, assets license; smoke test | F5 mở scene test; export Windows hello chạy; README cách run; không commit cache | 1 tuần |
 | 1 — CORE MOVEMENT (đã kiểm thử) | P0; 1 ship placeholder, Movement, arena wrap/wall, fixed dt, input provider, dash, camera/HUD debug | di chuyển/rotate/dash bằng 2 nút; cùng tốc độ tại 30/60/120 render FPS (sai số mục tiêu <5%); wrap đúng; không dash khi cooldown | 1–2 tuần |
-| 2 — VERTICAL SLICE | P1; 4 slot, bot đơn giản, health, đạn/recoil/ammo, basic lobby, FFA rule, round score/result, pause/reset | 2–4 slot valid, 1 người+bot; first-to-5 hoàn chỉnh; simultaneous kill hòa; kill event một lần; 20 rematch không entity/timer sót | 2 tuần |
+| 2 — VERTICAL SLICE (đã kiểm thử FFA 0.2.0) | P1; 4 slot, bot đơn giản, health, đạn/recoil/ammo, basic lobby, FFA rule, round score/result, pause/reset | 2–4 slot valid, 1 người+bot; first-to-5 hoàn chỉnh; simultaneous kill hòa; kill event một lần; 20 rematch không entity/timer sót | 2 tuần |
 | 3 — COMBAT | P2; WeaponData, pickups, 4 powerups, shield/status, resolver, damage ownership, VFX placeholder, 4 ShipStats | 4 tàu chọn được, 4 skill đúng thông số, test ammo, ID hit, faction, reverse expiry, mine/blade cleanup | 2 tuần |
 | 4 — ARENA & EVENTS | P3; 3 map nguyên bản, map compatibility, safe spawn, 6 events, seeded RNG, hazard warning | 3 map pass, seed lặp lịch chọn trong cùng version, không trùng event ngay, spawn an toàn, event reset và caps | 2 tuần |
 | 5 — BOT & TRAINING | P2/P4; perception/FSM, E/N/H, threat, mixed gamepad, controller hotplug, Training dummy | bot chơi hợp lệ cùng input, qua wrap/closed map, không hack cooldown; 3 cấp có khác biệt, solo và 4 người test | 2 tuần |
@@ -293,7 +293,7 @@ Mỗi ticket phải có PR nhỏ, scenario test và cập nhật docs nếu đ�
 - [x] **FND-04** export smoke (`AstroParty2/core/app_root.tscn` & `tests/run_tests.gd` đã pass headless trên Godot `4.3-stable`; đã chạy scene bằng CLI và bản Windows x64, thiếu rcedit khi gắn metadata);
 - [x] **FND-05** license manifest (`AstroParty2/LICENSE`, `AstroParty2/docs/asset_manifest.csv`, `AstroParty2/docs/migration_baseline.md`).
 - [x] MOV-01 Ship scene & stats; MOV-02 acceleration/drag/rotate; MOV-03 wrap/wall; MOV-04 InputCommand and double tap; MOV-05 Dash + cooldown; MOV-06 render FPS test.
-- MAT-01 MatchConfig/PlayerSlot validation; MAT-02 human provider and minimal bot; MAT-03 projectile + health; MAT-04 combat resolver batch; MAT-05 lifecycle state machine; MAT-06 FFA rule, score idempotence; MAT-07 world generation reset; MAT-08 pause/resume/restart; MAT-09 basic HUD & result; MAT-10 lobby.
+- [x] MAT-01 MatchConfig/PlayerSlot validation; MAT-02 human provider and minimal bot; MAT-03 projectile + health; MAT-04 combat resolver batch; MAT-05 lifecycle state machine; MAT-06 FFA rule, score idempotence; MAT-07 world generation reset; MAT-08 pause/resume/restart; MAT-09 basic HUD & result; MAT-10 lobby.
 - WPN-01 WeaponData; WPN-02 ammo/refill/recoil; WPN-03 pickup spawn/arbitration; WPN-04 beam ray/telegraph; WPN-05 orbit hit cooldown; WPN-06 mine fuse/radius; WPN-07 flip/status expiry; WPN-08 4 ship data, shield; WPN-09 ownership/faction and hit regression.
 - MAP-01 Arena contract; MAP-02 3 arena scenes; MAP-03 safe spawn and distances; EVT-01 event schedule; EVT-02 debris; EVT-03 portals; EVT-04 flux; EVT-05 supply; EVT-06 overcharge; EVT-07 pressure; EVT-08 cleanup/caps and warning.
 - AI-01 public snapshot; AI-02 threat evaluation; AI-03 FSM/hysteresis; AI-04 bot command generation and aim; AI-05 difficulty data; AI-06 Training; IN-01 gamepad mapping; IN-02 disconnect/reassign; IN-03 binding conflicts/ghosting manual.
@@ -343,6 +343,8 @@ godot --headless --path . --export-release "Windows Desktop" build/AstroParty2.e
 Không chạy command trên bản cũ; đây là lệnh thiết kế khi Godot project/test runner tồn tại. Tạo build/ trước export. Check engine/import exit code; test runner quit(code) không sync vô hạn. Lưu release artifact (.exe và .pck nếu tách, README, credits/licenses, version/changelog; zip). Không phát hành chỉ .exe nếu cần .pck. Windows QA clean machine: launch không editor, GPU tương thích, 2–4 input, fullscreen/alt-tab, save path user://, xóa/cài lại, virus scan thông thường; không vô hiệu cơ chế an toàn. Đặt checksum SHA256 và test zip đã giải nén. Không cam kết macOS/Linux/Web khi chưa kiểm chứng.
 
 ## 10. Rủi ro và phương án
+
+**Phase 2 / 0.2.0.** Đã kiểm thử MAT-01 đến MAT-10 bằng Godot 4.3. Báo cáo trong `AstroParty2/docs/PHASE_2_QA.md` ghi rõ phạm vi T01–T23, phép đo hiệu năng, rủi ro và các bước kiểm tra phần cứng còn lại. Chưa chuyển sang Phase 3.
 | Rủi ro | Biện pháp |
 |---|---|
 | Scope creep | 1.0 gate; boss/Survival chỉ sau FFA/Team; roguelite/online postponed |
@@ -361,7 +363,7 @@ Không chạy command trên bản cũ; đây là lệnh thiết kế khi Godot p
 - [x] MOV-01 đến MOV-06. Chạy `tests/movement.gd` với 30, 60 và 120 FPS, sai lệch dưới 5%.
 - [x] Hai Interceptor, khóa lệnh 3 giây, bắn, HP, hòa khi hạ nhau cùng tick và reset. Kiểm tra bằng `tests/sprint_one.gd` với phím mô phỏng.
 - [x] Chạy bản Windows x64 và ghi video thử 21 giây ở 30 FPS trong build cục bộ.
-- [ ] Đánh giá cảm giác lái với hai người trên bàn phím thật, so với bản Python trước khi điều chỉnh gia tốc hoặc tốc độ xoay. Chưa bắt đầu Phase 2.
+- [ ] Đánh giá cảm giác lái với hai người trên bàn phím thật, so với bản Python trước khi điều chỉnh gia tốc hoặc tốc độ xoay. Phase 2 đã triển khai theo yêu cầu tiếp theo.
 
 Checklist gốc
 1. Tạo project Godot 4.x stable local, ghi exact version và mẫu export Windows. Giữ repo cũ bất biến.

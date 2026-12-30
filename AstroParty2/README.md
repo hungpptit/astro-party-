@@ -8,16 +8,27 @@ Phiên bản tái thiết kế trên **Godot 4.3-stable (Standard GDScript)** t�
 - **Độ phân giải logic:** `1920 × 1080` (`canvas_items`, aspect `keep`)
 - **Physics Tick:** `60 Hz`
 
-## Sprint 1 — Sân thử hai người
-1. Tải và cài **Godot 4.3-stable** (Standard) từ trang chủ: https://godotengine.org/download/archive/4.3-stable/
-2. Mở Godot Project Manager → **Import** → chọn file `AstroParty2/project.godot`.
-3. Nhấn **F5** để chạy scene khởi động `res://core/app_root.tscn`.
-4. Sau 3 giây, hai tàu Interceptor tự tiến. P1 xanh giữ **1** để xoay, bấm **2** để bắn. P2 đỏ dùng **V/B**. Nhấn phím xoay hai lần trong 250 ms để dash. Tay cầm 0 và 1 dùng vai trái và A.
-5. **M** đổi sân xuyên biên (viền xanh) và sân tường kín (viền cam), đồng thời đặt lại tàu. **R** đặt lại, **Esc** tạm dừng hoặc tiếp tục. **F3** bật thông tin Phase 0 và kiểm tra phím của cả bốn slot.
+## Phase 2 — Free for all
 
-Mỗi tàu có 90 HP. Vòng bảo vệ biến mất sau 1 giây hoặc khi khai hỏa. Mỗi phát gây 25 sát thương, tối đa 2 viên, hồi 1 viên mỗi 0,7 giây, cách nhau ít nhất 0,16 giây. Đạn bay 850 px/s cộng vận tốc tàu giới hạn ở 180 px/s, tồn tại 1,6 giây, xuyên biên tối đa một lần. Cả hai bị hạ trong cùng tick thì hòa. Bấm **R** để đấu lại.
+1. Mở `project.godot` trong Godot 4.3 Standard và nhấn **F5**. Với bản xuất Windows, giải nén rồi chạy `AstroParty2.exe` cạnh `AstroParty2.pck`.
+2. Mặc định P1 đấu một bot. Nhấn **Enter** để bắt đầu hoặc bấm nút loại điều khiển từng ô để chuyển giữa bàn phím, bot, trống và tay cầm đã kết nối. Bấm **Click to ready** cho từng người. Cần 2–4 ô hợp lệ. Nút **Arena** chuyển sân xuyên biên / tường kín.
+3. Sau 3 giây, các tàu tự tiến. Giữ nút xoay, nhấn hai lần trong 250 ms để dash. Nhấn nút bắn từng phát. Dùng bảng phím bên dưới. Mỗi tay cầm chỉ điều khiển một ô, LB xoay và A bắn.
+4. Người sống cuối được 1 điểm. Hết 90 giây xét tỉ lệ HP còn lại. Nếu nhiều tàu đồng hạng cao nhất hoặc tất cả cùng bị hạ thì hòa. Sau 4 giây chuyển vòng. Đạt 5 điểm trước sẽ thắng. Sau 12 vòng xét điểm cao nhất, đồng hạng dẫn đầu thì hòa.
+5. **Esc / Start** tạm dừng. Tiếp tục sau 1 giây, chơi lại vòng hoặc về lobby sau xác nhận. Ngắt tay cầm thì kết nối lại cùng ID hoặc đổi sang bot. Khi kết thúc chọn **Rematch** để đổi seed, giữ **Shift** khi chọn để dùng lại seed, hoặc về lobby.
+
+Mỗi tàu có 90 HP. Vòng bảo vệ biến mất sau 1 giây hoặc khi khai hỏa. Mỗi phát gây 25 sát thương, tối đa 2 viên, hồi 1 viên mỗi 0,7 giây, cách nhau ít nhất 0,16 giây. Đạn bay 850 px/s cộng vận tốc tàu giới hạn ở 180 px/s, tồn tại 1,6 giây, xuyên biên tối đa một lần.
 
 F3 hiển thị vector vận tốc màu vàng. Interceptor đạt 420 px/s, dash 750 px/s trong 0,15 s và hồi sau 0,9 s tính từ khi kích hoạt. Hệ số cản ban đầu là 0,8 mỗi giây trong `data/definitions/ship_stats.gd`.
+
+### Kiểm thử Phase 2
+
+Xem [báo cáo và rủi ro](docs/PHASE_2_QA.md). Trong PowerShell, từ thư mục gốc repo chạy lệnh sau, thay đường dẫn Godot nếu cần.
+
+```powershell
+./AstroParty2/tools/check_phase_two.ps1 -Godot 'D:\Godot_4.3\Godot_v4.3-stable_win64_console.exe' -Graphics -Exclusive
+```
+
+Bỏ `-Exclusive` nếu màn hình không phải 1920×1080. Bỏ cả hai tùy chọn để chỉ chạy headless. Script kiểm tra cả mã thoát và thông báo hoàn tất.
 
 ### Kiểm tra chuyển động với cửa sổ đồ họa
 
