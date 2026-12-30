@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/arenas/arena.gd" id="1"]
+
+[node name="RiftBasin" type="StaticBody2D"]
+script = ExtResource("1")
+arena_id = &"rift_basin"
+obstacles = Array[Rect2]([Rect2(595, 300, 195, 160), Rect2(1130, 620, 195, 160)])
+gates = PackedVector2Array(235, 540, 1685, 540)

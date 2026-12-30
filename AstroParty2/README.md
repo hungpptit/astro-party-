@@ -8,10 +8,12 @@ Phiên bản tái thiết kế trên **Godot 4.3-stable (Standard GDScript)** t�
 - **Độ phân giải logic:** `1920 × 1080` (`canvas_items`, aspect `keep`)
 - **Physics Tick:** `60 Hz`
 
-## Phase 3 — Combat 0.3.1
+## Phase 4 — Arena & Events 0.4.0 (logic)
+
+Trong lobby, **MAP** chọn Aurora Ring, Debris Foundry, Rift Basin hoặc Random. **EVENTS** chọn Off, Mild hoặc Strong. Xem [quy ước tích hợp đồ họa và kiểm thử T14–T16](docs/PHASE_4_HANDOFF.md).
 
 1. Mở `project.godot` trong Godot 4.3 Standard và nhấn **F5**. Với bản xuất Windows, giải nén rồi chạy `AstroParty2.exe` cạnh `AstroParty2.pck`.
-2. Mặc định P1 đấu một bot. Nhấn **Enter** để bắt đầu hoặc bấm nút loại điều khiển từng ô để chuyển giữa bàn phím, bot, trống và tay cầm đã kết nối. Bấm tên tàu để đổi lớp. Bấm **Click to ready** cho từng người. Cần 2–4 ô hợp lệ. Nút **Arena** chuyển sân xuyên biên / tường kín.
+2. Mặc định P1 đấu một bot. Nhấn **Enter** để bắt đầu hoặc bấm nút loại điều khiển từng ô để chuyển giữa bàn phím, bot, trống và tay cầm đã kết nối. Bấm tên tàu để đổi lớp. Bấm **Click to ready** cho từng người. Cần 2–4 ô hợp lệ.
 3. Sau 3 giây, các tàu tự tiến. Giữ nút xoay, nhấn hai lần trong 250 ms để dash. Nhấn nút bắn từng phát. Dùng bảng phím bên dưới. Mỗi tay cầm chỉ điều khiển một ô, LB xoay và A bắn.
 4. Người sống cuối được 1 điểm. Hết 90 giây xét tỉ lệ HP còn lại. Nếu nhiều tàu đồng hạng cao nhất hoặc tất cả cùng bị hạ thì hòa. Sau 4 giây chuyển vòng. Đạt 5 điểm trước sẽ thắng. Sau 12 vòng xét điểm cao nhất, đồng hạng dẫn đầu thì hòa.
 5. **Esc / Start** tạm dừng. Tiếp tục sau 1 giây, chơi lại vòng hoặc về lobby sau xác nhận. Ngắt tay cầm thì kết nối lại cùng ID hoặc đổi sang bot. Khi kết thúc chọn **Rematch** để đổi seed, giữ **Shift** khi chọn để dùng lại seed, hoặc về lobby.

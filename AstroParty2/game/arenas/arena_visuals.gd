@@ -1,0 +1,869 @@
+extends Node2D
+
+# Visual-only presentation layer replacing arena_debug.gd.
+# Owns no gameplay logic, timers, collisions, or gameplay RNG.
+const Arena = preload("res://game/arenas/arena.gd")
+const Director = preload("res://game/events/event_director.gd")
+const BACKDROP_SHADER := preload("res://assets/shaders/space_backdrop.gdshader")
+const FLUX_SHADER := preload("res://assets/shaders/flux_well.gdshader")
+const PRESSURE_SHADER := preload("res://assets/shaders/zone_pressure.gdshader")
+
+const SIZE := Vector2(1920.0, 1080.0)
+const MAX_PARTICLES := 120
+const MAX_SHOCKWAVES := 24
+const STATE_PAUSED := 3
+
+const EVENT_COLORS := {
+	&"debris": Color("ff8c38"),
+	&"rift": Color("e056ff"),
+	&"flux": Color("9b6cff"),
+	&"supply": Color("3ef5b8"),
+	&"overcharge": Color("ffd852"),
+	&"pressure": Color("ff4757"),
+}
+
+const WARN_AMBER := Color("ffae42")
+const ICE := Color("62ecff")
+const TEAL := Color("22c9d6")
+const MAGENTA := Color("e056ff")
+const INK := Color("070e1d")
+
+
+class OverlayLayer extends Node2D:
+	var visuals: Node2D
+
+	func _draw() -> void:
+		if visuals != null:
+			visuals.draw_overlay(self)
+
+
+var world: Node2D
+var director: Director
+var arena: Arena
+var overlay: OverlayLayer
+
+var backdrop_rect: ColorRect
+var backdrop_mat: ShaderMaterial
+var flux_rect: ColorRect
+var flux_mat: ShaderMaterial
+var pressure_rect: ColorRect
+var pressure_mat: ShaderMaterial
+
+var vrng := RandomNumberGenerator.new()
+var anim_time := 0.0
+var tracked_generation := -1
+var tracked_rocks := {}
+var particles: Array[Dictionary] = []
+var shockwaves: Array[Dictionary] = []
+var supply_flashes: Array[Dictionary] = []
+var rock_polys: Array[PackedVector2Array] = []
+var emit_acc := 0.0
+
+
+func _init() -> void:
+	vrng.seed = 202604
+	z_as_relative = false
+	z_index = -5
+	overlay = OverlayLayer.new()
+	overlay.name = "ArenaOverlay"
+	overlay.visuals = self
+	overlay.z_as_relative = false
+	overlay.z_index = 0
+	_build_rock_shapes()
+
+
+func _build_rock_shapes() -> void:
+	var shape_rng := RandomNumberGenerator.new()
+	shape_rng.seed = 90421
+	for variant in 6:
+		var poly := PackedVector2Array()
+		var sides := 9
+		for i in sides:
+			var angle := TAU * float(i) / float(sides)
+			var r := Director.ROCK_RADIUS * shape_rng.randf_range(0.80, 1.08)
+			poly.append(Vector2.from_angle(angle) * r)
+		rock_polys.append(poly)
+
+
+func attach(world_node: Node2D) -> void:
+	world = world_node
+	director = world.director
+
+	backdrop_mat = ShaderMaterial.new()
+	backdrop_mat.shader = BACKDROP_SHADER
+	backdrop_mat.set_shader_parameter("arena_size", SIZE)
+
+	backdrop_rect = ColorRect.new()
+	backdrop_rect.name = "BackdropRect"
+	backdrop_rect.size = SIZE
+	backdrop_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	backdrop_rect.z_as_relative = false
+	backdrop_rect.z_index = -20
+	backdrop_rect.material = backdrop_mat
+	add_child(backdrop_rect)
+
+	flux_mat = ShaderMaterial.new()
+	flux_mat.shader = FLUX_SHADER
+	flux_mat.set_shader_parameter("arena_size", SIZE)
+	flux_mat.set_shader_parameter("radius", Director.PULL_RADIUS)
+
+	flux_rect = ColorRect.new()
+	flux_rect.name = "FluxRect"
+	flux_rect.size = SIZE
+	flux_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	flux_rect.z_as_relative = false
+	flux_rect.z_index = -2
+	flux_rect.material = flux_mat
+	flux_rect.visible = false
+	add_child(flux_rect)
+
+	pressure_mat = ShaderMaterial.new()
+	pressure_mat.shader = PRESSURE_SHADER
+	pressure_mat.set_shader_parameter("arena_size", SIZE)
+	pressure_mat.set_shader_parameter("target_radius", 320.0)
+
+	pressure_rect = ColorRect.new()
+	pressure_rect.name = "PressureRect"
+	pressure_rect.size = SIZE
+	pressure_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pressure_rect.z_as_relative = false
+	pressure_rect.z_index = 0
+	pressure_rect.show_behind_parent = true
+	pressure_rect.material = pressure_mat
+	pressure_rect.visible = false
+	overlay.add_child(pressure_rect)
+
+	world.arena_changed.connect(_on_arena_changed)
+	director.warning.connect(_on_event_warning)
+	director.activated.connect(_on_event_activated)
+	director.ended.connect(_on_event_ended)
+	director.teleported.connect(_on_teleported)
+
+	if is_instance_valid(world.arena):
+		_apply_arena(world.arena)
+	sync_from_snapshot(director.snapshot())
+
+
+func _exit_tree() -> void:
+	particles.clear()
+	shockwaves.clear()
+	tracked_rocks.clear()
+	supply_flashes.clear()
+
+
+func _on_arena_changed(new_arena: Arena) -> void:
+	_apply_arena(new_arena)
+
+
+func _apply_arena(new_arena: Arena) -> void:
+	arena = new_arena
+	if backdrop_mat == null or not is_instance_valid(arena):
+		return
+	var theme := 0
+	if arena.arena_id == &"debris_foundry":
+		theme = 1
+	elif arena.arena_id == &"rift_basin":
+		theme = 2
+	backdrop_mat.set_shader_parameter("map_theme", theme)
+	if arena.gates.size() >= 2:
+		backdrop_mat.set_shader_parameter("gate_a", arena.gates[0])
+		backdrop_mat.set_shader_parameter("gate_b", arena.gates[1])
+	queue_redraw()
+	overlay.queue_redraw()
+
+
+func reset_round() -> void:
+	particles.clear()
+	shockwaves.clear()
+	tracked_rocks.clear()
+	supply_flashes.clear()
+	emit_acc = 0.0
+	if director != null:
+		tracked_generation = director.generation
+	if flux_rect != null:
+		flux_rect.visible = false
+	if pressure_rect != null:
+		pressure_rect.visible = false
+	if world != null and is_instance_valid(world.arena):
+		_apply_arena(world.arena)
+	queue_redraw()
+	overlay.queue_redraw()
+
+
+func sync_from_snapshot(snap: Dictionary) -> void:
+	tracked_generation = int(snap.get("generation", 0))
+	tracked_rocks.clear()
+	for rock in snap.get("rocks", []):
+		tracked_rocks[int(rock.id)] = rock.pos
+
+
+func _on_event_warning(info: Dictionary) -> void:
+	if int(info.get("generation", -1)) != tracked_generation:
+		reset_round()
+	var e: Dictionary = info.get("event", {})
+	if e.is_empty():
+		return
+	if e.kind == &"rift":
+		for p in e.points:
+			_add_shockwave(p, 18.0, 96.0, 0.45, Color("ff9e42"), 3.0)
+	elif e.kind == &"supply":
+		for p in e.points:
+			_add_shockwave(p, 16.0, 74.0, 0.45, EVENT_COLORS[&"supply"], 2.5)
+
+
+func _on_event_activated(info: Dictionary) -> void:
+	var e: Dictionary = info.get("event", {})
+	if e.is_empty():
+		return
+	match e.kind:
+		&"rift":
+			for p in e.points:
+				_add_shockwave(p, 14.0, 120.0, 0.42, MAGENTA, 4.5)
+				_emit_burst(p, 10, 90.0, 220.0, MAGENTA, 3.0, 0.42)
+		&"flux":
+			_add_shockwave(e.center, 24.0, Director.PULL_RADIUS, 0.48, EVENT_COLORS[&"flux"], 4.0)
+		&"supply":
+			for p in e.points:
+				supply_flashes.append({"pos": p, "life": 0.0, "max_life": 0.55})
+				_add_shockwave(p, 12.0, 105.0, 0.5, EVENT_COLORS[&"supply"], 3.5)
+				_emit_burst(p, 8, 60.0, 165.0, EVENT_COLORS[&"supply"], 2.6, 0.4)
+		&"overcharge":
+			_add_shockwave(SIZE * 0.5, 160.0, 960.0, 0.55, EVENT_COLORS[&"overcharge"], 4.0)
+		&"pressure":
+			_add_shockwave(e.center, 260.0, 1120.0, 0.5, EVENT_COLORS[&"pressure"], 4.0)
+
+
+func _on_event_ended(kind: StringName) -> void:
+	if kind == &"flux" and flux_rect != null:
+		flux_rect.visible = false
+	if kind == &"pressure" and pressure_rect != null:
+		pressure_rect.visible = false
+	if kind == &"debris":
+		tracked_rocks.clear()
+
+
+func _on_teleported(_slot: int, entry: Vector2, exit_pos: Vector2) -> void:
+	_add_shockwave(entry, 54.0, 8.0, 0.28, ICE, 3.5)
+	_emit_burst(entry, 8, 40.0, 130.0, ICE, 2.5, 0.26)
+	_add_shockwave(exit_pos, 10.0, 76.0, 0.34, MAGENTA, 3.5)
+	_emit_burst(exit_pos, 10, 65.0, 185.0, ICE, 2.8, 0.32)
+
+
+func _add_shockwave(pos: Vector2, start_r: float, end_r: float, max_life: float, color: Color, width: float) -> void:
+	if shockwaves.size() >= MAX_SHOCKWAVES:
+		shockwaves.pop_front()
+	shockwaves.append({
+		"pos": pos,
+		"start_r": start_r,
+		"end_r": end_r,
+		"life": 0.0,
+		"max_life": max_life,
+		"color": color,
+		"width": width,
+	})
+
+
+func _add_particle(pos: Vector2, vel: Vector2, size: float, max_life: float, color: Color) -> void:
+	if particles.size() >= MAX_PARTICLES:
+		particles.pop_front()
+	particles.append({
+		"pos": pos,
+		"vel": vel,
+		"size": size,
+		"life": 0.0,
+		"max_life": max_life,
+		"color": color,
+	})
+
+
+func _emit_burst(pos: Vector2, count: int, min_speed: float, max_speed: float, color: Color, size: float, max_life: float) -> void:
+	for i in count:
+		var a := vrng.randf() * TAU
+		var spd := vrng.randf_range(min_speed, max_speed)
+		_add_particle(pos, Vector2.from_angle(a) * spd, size * vrng.randf_range(0.7, 1.3), max_life * vrng.randf_range(0.75, 1.2), color)
+
+
+func _is_paused() -> bool:
+	if world == null:
+		return false
+	var ctrl := world.get_parent()
+	return ctrl != null and ctrl.get("state") == STATE_PAUSED
+
+
+func _process(dt: float) -> void:
+	if world == null or director == null:
+		return
+	if not is_instance_valid(world.arena):
+		return
+	if arena != world.arena:
+		_apply_arena(world.arena)
+	if director.generation != tracked_generation:
+		reset_round()
+
+	var paused := _is_paused()
+	if not paused:
+		anim_time += dt
+		_step_fx(dt)
+
+	_update_shaders()
+	queue_redraw()
+	overlay.queue_redraw()
+
+
+func _step_fx(dt: float) -> void:
+	for i in range(particles.size() - 1, -1, -1):
+		var p: Dictionary = particles[i]
+		p.life += dt
+		if p.life >= p.max_life:
+			particles.remove_at(i)
+			continue
+		p.pos += p.vel * dt
+		p.vel *= exp(-1.8 * dt)
+
+	for i in range(shockwaves.size() - 1, -1, -1):
+		var s: Dictionary = shockwaves[i]
+		s.life += dt
+		if s.life >= s.max_life:
+			shockwaves.remove_at(i)
+
+	for i in range(supply_flashes.size() - 1, -1, -1):
+		var f: Dictionary = supply_flashes[i]
+		f.life += dt
+		if f.life >= f.max_life:
+			supply_flashes.remove_at(i)
+
+	emit_acc += dt
+	var do_emit := emit_acc >= 0.04
+	if do_emit:
+		emit_acc = 0.0
+
+	# Track debris rocks for trails and impact bursts
+	var seen_rocks := {}
+	for rock in director.rocks:
+		var id := int(rock.id)
+		seen_rocks[id] = true
+		tracked_rocks[id] = rock.pos
+		if do_emit:
+			var vel: Vector2 = rock.velocity
+			var dir := vel.normalized() if vel.length_squared() > 0.0 else Vector2.RIGHT
+			var trail_pos: Vector2 = rock.pos - dir * Director.ROCK_RADIUS * 0.85 + Vector2(vrng.randf_range(-10.0, 10.0), vrng.randf_range(-12.0, 12.0))
+			var spark_vel := -dir * vrng.randf_range(60.0, 150.0) + Vector2(vrng.randf_range(-35.0, 35.0), vrng.randf_range(-35.0, 35.0))
+			var c := Color("ffae42") if vrng.randf() < 0.55 else Color("ff5b2e")
+			_add_particle(trail_pos, spark_vel, vrng.randf_range(2.2, 4.4), vrng.randf_range(0.24, 0.45), c)
+
+	for old_id in tracked_rocks.keys():
+		if not seen_rocks.has(old_id):
+			var last_pos: Vector2 = tracked_rocks[old_id]
+			if last_pos.x > 40.0 and last_pos.x < SIZE.x - 40.0:
+				_add_shockwave(last_pos, 14.0, 82.0, 0.34, Color("ff7a2f"), 4.0)
+				_emit_burst(last_pos, 14, 90.0, 260.0, Color("ff9e42"), 3.8, 0.42)
+			tracked_rocks.erase(old_id)
+
+	if not do_emit:
+		return
+
+	var e := director.current
+	if e.is_empty():
+		return
+
+	if director.running(&"flux"):
+		var a := vrng.randf() * TAU
+		var r := vrng.randf_range(130.0, Director.PULL_RADIUS)
+		var pos: Vector2 = e.center + Vector2.from_angle(a) * r
+		if arena.wraps:
+			pos = pos.posmodv(SIZE)
+		var delta := arena.delta(pos, e.center)
+		var tangent := Vector2(-delta.y, delta.x).normalized()
+		var vel := delta.normalized() * 145.0 + tangent * 120.0
+		var c := ICE if vrng.randf() < 0.45 else EVENT_COLORS[&"flux"]
+		_add_particle(pos, vel, vrng.randf_range(1.8, 3.2), vrng.randf_range(0.45, 0.72), c)
+
+	if director.running(&"pressure"):
+		for ship in world.ships:
+			if ship.health.hp > 0 and ship.position.distance_to(e.center) > director.zone_radius:
+				var spark_pos: Vector2 = ship.position + Vector2.from_angle(vrng.randf() * TAU) * vrng.randf_range(14.0, 28.0)
+				_add_particle(spark_pos, Vector2(vrng.randf_range(-40.0, 40.0), vrng.randf_range(-90.0, -30.0)), 3.0, 0.34, EVENT_COLORS[&"pressure"])
+
+
+func _update_shaders() -> void:
+	backdrop_mat.set_shader_parameter("u_time", anim_time)
+	var e := director.current
+
+	if not e.is_empty() and e.kind == &"flux":
+		flux_rect.visible = true
+		flux_mat.set_shader_parameter("center", e.center)
+		flux_mat.set_shader_parameter("u_time", anim_time)
+		flux_mat.set_shader_parameter("active_amount", 1.0 if director.active else 0.0)
+		flux_mat.set_shader_parameter("wraps", arena.wraps)
+		flux_mat.set_shader_parameter("intensity", 1.0 if director.intensity == &"mild" else 1.4)
+	else:
+		flux_rect.visible = false
+
+	if not e.is_empty() and e.kind == &"pressure":
+		pressure_rect.visible = true
+		pressure_mat.set_shader_parameter("center", e.center)
+		pressure_mat.set_shader_parameter("u_time", anim_time)
+		pressure_mat.set_shader_parameter("safe_radius", director.zone_radius if director.active else 1120.0)
+		pressure_mat.set_shader_parameter("is_active", 1.0 if director.active else 0.0)
+	else:
+		pressure_rect.visible = false
+
+
+# --- UNDERLAY (z_index = -5, behind ships/pickups/abilities) ---
+func _draw() -> void:
+	if not is_instance_valid(arena):
+		return
+	match arena.arena_id:
+		&"aurora_ring":
+			_draw_aurora_ring()
+		&"debris_foundry":
+			_draw_debris_foundry()
+		&"rift_basin":
+			_draw_rift_basin()
+		_:
+			_draw_aurora_ring()
+
+	_draw_event_underlay()
+
+
+func _draw_aurora_ring() -> void:
+	var c := SIZE * 0.5
+	# Orbital ring markings
+	draw_arc(c, 165.0, 0.0, TAU, 96, Color("1f4f73", 0.55), 2.5, true)
+	draw_arc(c, 178.0, 0.0, TAU, 96, Color(ICE, 0.14), 1.5, true)
+	for i in 12:
+		var a0 := TAU * float(i) / 12.0 + anim_time * 0.08
+		draw_arc(c, 171.5, a0, a0 + 0.22, 8, Color(ICE, 0.35), 3.0, true)
+	for i in 4:
+		var a0 := TAU * float(i) / 4.0 + PI * 0.25 - anim_time * 0.04
+		draw_arc(c, 360.0, a0 - 0.24, a0 + 0.24, 18, Color("5a44b5", 0.25), 2.0, true)
+
+	# Navigation beacon landmarks
+	for p: Vector2 in arena.landmarks:
+		var pulse := 0.7 + 0.3 * sin(anim_time * 2.6 + p.x * 0.01)
+		draw_circle(p, 46.0, Color(ICE, 0.05 * pulse))
+		draw_arc(p, 34.0, 0.0, TAU, 36, Color("29638a", 0.7), 2.0, true)
+		for k in 4:
+			var a := anim_time * 0.6 + k * PI * 0.5
+			var inner := p + Vector2.from_angle(a) * 16.0
+			var outer := p + Vector2.from_angle(a) * 28.0
+			draw_line(inner, outer, Color(ICE, 0.5 * pulse), 2.2, true)
+		draw_arc(p, 11.0, 0.0, TAU, 24, Color(ICE, 0.8), 2.0, true)
+		draw_circle(p, 4.5, Color(ICE, pulse))
+
+	# Glowing wrap membrane border
+	var border_rect := Rect2(Vector2.ZERO, SIZE).grow(-4.0)
+	var membrane_pulse := 0.78 + 0.22 * sin(anim_time * 2.2)
+	draw_rect(border_rect, Color(ICE, 0.16 * membrane_pulse), false, 14.0)
+	draw_rect(border_rect, Color(ICE, 0.42 * membrane_pulse), false, 6.0)
+	draw_rect(border_rect, Color("c4faff", 0.85), false, 2.0)
+
+	# Periodic wrap chevrons pointing inward along edges
+	var shift := fmod(anim_time * 28.0, 240.0)
+	for x in range(0, 1920, 240):
+		var px := fmod(x + shift, 1920.0)
+		_draw_chevron(Vector2(px, 14.0), Vector2.DOWN, 7.0, Color(ICE, 0.35))
+		_draw_chevron(Vector2(1920.0 - px, 1066.0), Vector2.UP, 7.0, Color(ICE, 0.35))
+	for y in range(0, 1080, 270):
+		var py := fmod(y + shift * 0.8, 1080.0)
+		_draw_chevron(Vector2(14.0, py), Vector2.RIGHT, 7.0, Color(ICE, 0.35))
+		_draw_chevron(Vector2(1906.0, 1080.0 - py), Vector2.LEFT, 7.0, Color(ICE, 0.35))
+
+
+func _draw_debris_foundry() -> void:
+	# Subtle industrial lane rail markings
+	for y in arena.lanes:
+		draw_line(Vector2(0.0, y - 34.0), Vector2(SIZE.x, y - 34.0), Color("3c281c", 0.38), 1.5)
+		draw_line(Vector2(0.0, y + 34.0), Vector2(SIZE.x, y + 34.0), Color("3c281c", 0.38), 1.5)
+		for x in range(40, 1920, 160):
+			draw_line(Vector2(x, y - 34.0), Vector2(x, y - 24.0), Color("694126", 0.32), 2.0)
+			draw_line(Vector2(x, y + 24.0), Vector2(x, y + 34.0), Color("694126", 0.32), 2.0)
+
+	# Armored industrial forge obstacles
+	for box in arena.obstacles:
+		_draw_foundry_block(box)
+
+	# Heavy steel bulkhead perimeter walls
+	var wall_rect := Rect2(Vector2.ZERO, SIZE).grow(-5.0)
+	draw_rect(wall_rect, Color("ff8c38", 0.14), false, 16.0)
+	draw_rect(wall_rect, Color("2c2f3e"), false, 10.0)
+	draw_rect(wall_rect, Color("d98632", 0.85), false, 3.0)
+	for corner in [Vector2(12, 12), Vector2(1908, 12), Vector2(12, 1068), Vector2(1908, 1068)]:
+		draw_circle(corner, 6.0, Color("ffae42"))
+
+
+func _draw_foundry_block(box: Rect2) -> void:
+	# Grounded shadow
+	draw_rect(Rect2(box.position + Vector2(8.0, 10.0), box.size), Color(0.0, 0.0, 0.0, 0.42))
+
+	# Base steel hull
+	draw_rect(box, Color("1d2433"))
+	# Inner recessed armor plate
+	var inner := box.grow(-9.0)
+	draw_rect(inner, Color("262e40"))
+	draw_rect(inner, Color("131824"), false, 2.0)
+
+	# Bevel highlights (top-left bright, bottom-right dark)
+	draw_line(box.position, Vector2(box.end.x, box.position.y), Color("5b6b8a"), 2.5)
+	draw_line(box.position, Vector2(box.position.x, box.end.y), Color("4f5e7a"), 2.5)
+	draw_line(Vector2(box.position.x, box.end.y), box.end, Color("0f131d"), 3.0)
+	draw_line(Vector2(box.end.x, box.position.y), box.end, Color("0f131d"), 3.0)
+
+	# Hazard caution stripes along top trim
+	var stripe_h := 7.0
+	var x := box.position.x + 8.0
+	var idx := 0
+	while x < box.end.x - 16.0:
+		var w := minf(12.0, box.end.x - 8.0 - x)
+		var sc := Color("d98b2b", 0.85) if idx % 2 == 0 else Color("171b26")
+		draw_rect(Rect2(x, box.position.y + 3.0, w, stripe_h), sc)
+		draw_rect(Rect2(x, box.end.y - stripe_h - 3.0, w, stripe_h), sc)
+		x += 12.0
+		idx += 1
+
+	# Glowing molten furnace vent slits
+	var heat := 0.65 + 0.35 * sin(anim_time * 3.1 + box.position.x * 0.02)
+	var vent_count := maxi(2, int(inner.size.x / 46.0))
+	var gap := inner.size.x / float(vent_count + 1)
+	var vent_h := clampf(inner.size.y * 0.42, 16.0, 34.0)
+	for i in vent_count:
+		var vx := inner.position.x + gap * float(i + 1)
+		var vy := inner.get_center().y - vent_h * 0.5
+		draw_rect(Rect2(vx - 6.0, vy - 2.0, 12.0, vent_h + 4.0), Color("ff6b1f", 0.18 * heat))
+		draw_rect(Rect2(vx - 3.0, vy, 6.0, vent_h), Color("ff8c38", 0.82 * heat))
+		draw_rect(Rect2(vx - 1.2, vy + 2.0, 2.4, vent_h - 4.0), Color("ffe399", 0.9 * heat))
+
+	# Corner steel rivets
+	for rp in [
+		box.position + Vector2(6.0, 6.0),
+		Vector2(box.end.x - 6.0, box.position.y + 6.0),
+		Vector2(box.position.x + 6.0, box.end.y - 6.0),
+		box.end - Vector2(6.0, 6.0),
+	]:
+		draw_circle(rp, 2.6, Color("6d7f9e"))
+
+
+func _draw_rift_basin() -> void:
+	# Faint dimensional tether linking permanent gates
+	if arena.gates.size() >= 2:
+		var ga := arena.gates[0]
+		var gb := arena.gates[1]
+		var pulse := 0.45 + 0.25 * sin(anim_time * 2.1)
+		draw_dashed_line(ga, gb, Color(TEAL, 0.16 * pulse), 2.0, 28.0)
+
+	# Crystalline obsidian monolith islands
+	for box in arena.obstacles:
+		_draw_crystal_island(box)
+
+	# Perimeter rift bulkhead walls
+	var wall_rect := Rect2(Vector2.ZERO, SIZE).grow(-5.0)
+	draw_rect(wall_rect, Color("7e4cff", 0.14), false, 16.0)
+	draw_rect(wall_rect, Color("201c3a"), false, 9.0)
+	draw_rect(wall_rect, Color("8d6aff", 0.82), false, 3.0)
+
+	# Permanent twin cyan-teal vortex portals
+	for i in arena.gates.size():
+		_draw_portal(arena.gates[i], Director.PORTAL_RADIUS, ICE, TEAL, anim_time * (1.0 if i == 0 else -1.0), false)
+
+
+func _draw_crystal_island(box: Rect2) -> void:
+	var pulse := 0.72 + 0.28 * sin(anim_time * 2.4 + box.position.y * 0.015)
+	# Outer dimensional aura + shadow
+	draw_rect(box.grow(10.0), Color("6e4aff", 0.08 * pulse))
+	draw_rect(box.grow(4.0), Color(ICE, 0.08 * pulse))
+	draw_rect(Rect2(box.position + Vector2(9.0, 11.0), box.size), Color(0.0, 0.0, 0.0, 0.48))
+
+	# Obsidian monolith base with layered bevel plates
+	draw_rect(box, Color("111026"))
+	var c := box.get_center()
+	var inset := box.grow(-11.0)
+	var deep := box.grow(-26.0)
+	draw_colored_polygon(PackedVector2Array([
+		box.position,
+		Vector2(box.end.x, box.position.y),
+		Vector2(inset.end.x, inset.position.y),
+		inset.position,
+	]), Color("2a2552"))
+	draw_colored_polygon(PackedVector2Array([
+		box.position,
+		inset.position,
+		Vector2(inset.position.x, inset.end.y),
+		Vector2(box.position.x, box.end.y),
+	]), Color("1f1b40"))
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(inset.end.x, inset.position.y),
+		Vector2(box.end.x, box.position.y),
+		box.end,
+		inset.end,
+	]), Color("0e0c20"))
+	draw_rect(inset, Color("181536"))
+
+	# Recessed rocky facets inside the monolith
+	draw_colored_polygon(PackedVector2Array([
+		deep.position + Vector2(12, 0),
+		Vector2(deep.end.x - 18, deep.position.y + 8),
+		Vector2(deep.end.x, deep.get_center().y + 10),
+		deep.end - Vector2(14, 4),
+		Vector2(deep.position.x + 6, deep.end.y - 14),
+	]), Color("211c45"))
+	draw_colored_polygon(PackedVector2Array([
+		deep.position + Vector2(12, 0),
+		c + Vector2(-6, -12),
+		Vector2(deep.position.x + 6, deep.end.y - 14),
+	]), Color("2d2659"))
+
+	# Glowing branching crystal energy veins with soft outer bloom
+	var veins := [
+		[c + Vector2(-58, -34), c + Vector2(-10, -2), ICE],
+		[c + Vector2(-10, -2), c + Vector2(54, -26), ICE],
+		[c + Vector2(-10, -2), c + Vector2(28, 44), Color("b17aff")],
+		[c + Vector2(-46, 36), c + Vector2(-10, -2), Color("b17aff")],
+		[c + Vector2(18, -14), c + Vector2(64, 18), ICE],
+	]
+	for seg in veins:
+		var a: Vector2 = seg[0]
+		var b: Vector2 = seg[1]
+		var vc: Color = seg[2]
+		draw_line(a, b, Color(vc, 0.18 * pulse), 7.5, true)
+		draw_line(a, b, Color(vc, 0.78 * pulse), 2.4, true)
+		draw_line(a, b, Color(Color.WHITE, 0.45 * pulse), 1.0, true)
+
+	# Faceted crystal shards emerging from monolith corners
+	var shards := [
+		[box.position + Vector2(22, 18), Vector2(-18, -22), ICE],
+		[Vector2(box.end.x - 24, box.position.y + 20), Vector2(16, -18), Color("b17aff")],
+		[Vector2(box.position.x + 24, box.end.y - 20), Vector2(-16, 16), Color("b17aff")],
+		[box.end - Vector2(22, 18), Vector2(18, 20), ICE],
+	]
+	for sh in shards:
+		var base: Vector2 = sh[0]
+		var tip_dir: Vector2 = sh[1]
+		var perp := Vector2(-tip_dir.y, tip_dir.x).normalized() * 10.0
+		var sc: Color = sh[2]
+		var poly := PackedVector2Array([base - perp, base + tip_dir * 0.9, base + perp, base - tip_dir * 0.35])
+		draw_colored_polygon(poly, Color(sc, 0.24 + 0.12 * pulse))
+		var closed := PackedVector2Array(poly)
+		closed.append(poly[0])
+		draw_polyline(closed, Color(sc, 0.85 * pulse), 1.8, true)
+
+	# Central crystal core node
+	draw_circle(c + Vector2(-10, -2), 14.0, Color(ICE, 0.16 * pulse))
+	draw_circle(c + Vector2(-10, -2), 6.0, Color(ICE, 0.92 * pulse))
+	draw_circle(c + Vector2(-10, -2), 2.8, Color.WHITE)
+
+	# Sharp glowing crystalline rim
+	draw_rect(box, Color("9d7eff", 0.84 * pulse), false, 2.5)
+	draw_rect(inset, Color(ICE, 0.24 * pulse), false, 1.5)
+
+
+func _draw_portal(pos: Vector2, radius: float, primary: Color, secondary: Color, spin: float, is_temp: bool) -> void:
+	var pulse := 0.8 + 0.2 * sin(anim_time * 5.0)
+	draw_circle(pos, radius + 16.0, Color(secondary, 0.14 * pulse))
+	draw_circle(pos, radius + 6.0, Color(primary, 0.18 * pulse))
+	draw_circle(pos, radius - 4.0, Color("040712", 0.92))
+
+	# Swirling internal accretion arcs
+	for k in 3:
+		var a := spin * 2.4 + k * TAU / 3.0
+		draw_arc(pos, radius * 0.68, a, a + 1.35, 16, Color(primary, 0.78), 3.2, true)
+		draw_arc(pos, radius * 0.42, -spin * 3.1 + k * TAU / 3.0, -spin * 3.1 + k * TAU / 3.0 + 1.1, 12, Color(secondary, 0.9), 2.5, true)
+
+	# Outer containment ring
+	draw_arc(pos, radius, 0.0, TAU, 48, Color(primary, 0.92), 3.0, true)
+	var teeth := 4 if is_temp else 6
+	for k in teeth:
+		var a := spin * (1.5 if is_temp else 0.9) + k * TAU / float(teeth)
+		var p_in := pos + Vector2.from_angle(a) * (radius - 3.0)
+		var p_out := pos + Vector2.from_angle(a) * (radius + 11.0)
+		draw_line(p_in, p_out, Color(primary, 0.92), 3.0, true)
+
+	draw_circle(pos, 10.0, Color(primary, 0.22 * pulse))
+	draw_circle(pos, 4.5, Color.WHITE)
+
+
+func _draw_chevron(tip: Vector2, dir: Vector2, sz: float, color: Color) -> void:
+	var back := -dir * sz
+	var side := Vector2(-dir.y, dir.x) * sz * 0.85
+	draw_line(tip + back + side, tip, color, 2.2, true)
+	draw_line(tip + back - side, tip, color, 2.2, true)
+
+
+func _draw_event_underlay() -> void:
+	var e := director.current
+	if e.is_empty():
+		return
+	var is_active := director.active
+	var pulse := 0.6 + 0.4 * sin(anim_time * (10.0 if not is_active else 5.0))
+
+	match e.kind:
+		&"debris":
+			var c := Color("ff8c38") if is_active else WARN_AMBER
+			for i in e.lanes.size():
+				var y: float = e.lanes[i]
+				var dir_x := 1.0 if i == 0 else -1.0
+				var band_alpha := 0.11 if is_active else 0.08 * pulse
+				draw_rect(Rect2(0.0, y - Director.ROCK_RADIUS, SIZE.x, Director.ROCK_RADIUS * 2.0), Color(c, band_alpha))
+				draw_dashed_line(Vector2(0.0, y - Director.ROCK_RADIUS), Vector2(SIZE.x, y - Director.ROCK_RADIUS), Color(c, 0.55 if is_active else 0.65 * pulse), 2.0, 22.0)
+				draw_dashed_line(Vector2(0.0, y + Director.ROCK_RADIUS), Vector2(SIZE.x, y + Director.ROCK_RADIUS), Color(c, 0.55 if is_active else 0.65 * pulse), 2.0, 22.0)
+				# Scrolling directional chevrons
+				var scroll := fmod(anim_time * (210.0 if is_active else 150.0), 160.0)
+				for k in 13:
+					var cx := float(k) * 160.0 + (scroll if dir_x > 0.0 else 160.0 - scroll) - 40.0
+					if cx >= 0.0 and cx <= SIZE.x:
+						_draw_chevron(Vector2(cx, y), Vector2(dir_x, 0.0), 12.0, Color(c, 0.48 if is_active else 0.62 * pulse))
+				# Entry-edge emitter warning beacon
+				var ex := 18.0 if dir_x > 0.0 else SIZE.x - 18.0
+				draw_circle(Vector2(ex, y), 24.0, Color(c, 0.25 * pulse))
+				draw_arc(Vector2(ex, y), 18.0, 0.0, TAU, 24, Color(c, 0.92), 3.0, true)
+				_draw_chevron(Vector2(ex + dir_x * 6.0, y), Vector2(dir_x, 0.0), 9.0, Color.WHITE)
+
+		&"rift":
+			if not is_active:
+				if e.points.size() >= 2:
+					draw_dashed_line(e.points[0], e.points[1], Color(MAGENTA, 0.42 * pulse), 2.0, 18.0)
+				for p in e.points:
+					var r := Director.PORTAL_RADIUS + 14.0 * (1.0 - fmod(anim_time * 1.4, 1.0))
+					draw_circle(p, Director.PORTAL_RADIUS, Color(MAGENTA, 0.10 * pulse))
+					draw_arc(p, r, 0.0, TAU, 32, Color(WARN_AMBER, 0.78 * pulse), 2.5, true)
+					draw_arc(p, Director.PORTAL_RADIUS, anim_time * 2.5, anim_time * 2.5 + 1.8, 16, Color(MAGENTA, 0.9), 3.0, true)
+			else:
+				if director.gates.size() >= 2:
+					draw_dashed_line(director.gates[0], director.gates[1], Color(MAGENTA, 0.26 * pulse), 2.2, 20.0)
+				for i in director.gates.size():
+					_draw_portal(director.gates[i], Director.PORTAL_RADIUS, MAGENTA, Color("8a3dff"), anim_time * (1.3 if i == 0 else -1.3), true)
+
+		&"supply":
+			var sc: Color = EVENT_COLORS[&"supply"]
+			if not is_active:
+				for p in e.points:
+					# Vertical orbital drop beam
+					draw_rect(Rect2(p.x - 20.0, 0.0, 40.0, p.y), Color(sc, 0.07 * pulse))
+					draw_line(Vector2(p.x, 0.0), Vector2(p.x, p.y - 26.0), Color(sc, 0.28 * pulse), 2.0)
+					# Shrinking drop target reticle
+					var r := 26.0 + 18.0 * (1.0 - fmod(anim_time * 1.6, 1.0))
+					draw_arc(p, r, 0.0, TAU, 28, Color(sc, 0.78 * pulse), 2.2, true)
+					draw_arc(p, 24.0, 0.0, TAU, 28, Color(sc, 0.45), 1.5, true)
+					draw_line(p + Vector2(-10.0, 0.0), p + Vector2(10.0, 0.0), sc, 2.0)
+					draw_line(p + Vector2(0.0, -10.0), p + Vector2(0.0, 10.0), sc, 2.0)
+			for f in supply_flashes:
+				var t := float(f.life) / float(f.max_life)
+				draw_rect(Rect2(f.pos.x - 24.0 * (1.0 - t), 0.0, 48.0 * (1.0 - t), f.pos.y), Color(sc, 0.22 * (1.0 - t)))
+
+		&"overcharge":
+			var oc: Color = EVENT_COLORS[&"overcharge"]
+			var glow_a := 0.28 if is_active else 0.16 * pulse
+			draw_rect(Rect2(Vector2.ZERO, SIZE).grow(-6.0), Color(oc, glow_a), false, 12.0 if is_active else 6.0)
+			for corner in [Vector2(24, 24), Vector2(1896, 24), Vector2(24, 1056), Vector2(1896, 1056)]:
+				draw_circle(corner, 18.0 + 6.0 * pulse, Color(oc, glow_a))
+
+
+# --- OVERLAY (z_index = 0, last child of world -> above ships/abilities, below UI/backing) ---
+func draw_overlay(canvas: Node2D) -> void:
+	if world == null or director == null:
+		return
+
+	# 1. Overcharge ship energy auras
+	if director.running(&"overcharge"):
+		var oc: Color = EVENT_COLORS[&"overcharge"]
+		for ship in world.ships:
+			if ship.health.hp <= 0:
+				continue
+			for k in 2:
+				var a := anim_time * 5.2 + k * PI
+				canvas.draw_arc(ship.position, 41.0, a, a + 1.15, 14, Color(oc, 0.72), 2.5, true)
+
+	# 2. 3D-shaded jagged asteroids
+	for rock in director.rocks:
+		_draw_asteroid(canvas, rock)
+
+	# 3. Expanding / imploding shockwaves
+	for s in shockwaves:
+		var t := float(s.life) / float(s.max_life)
+		var r := lerpf(float(s.start_r), float(s.end_r), 1.0 - pow(1.0 - t, 2.0))
+		var segs := 96 if r > 180.0 else 48
+		var c: Color = s.color
+		canvas.draw_arc(s.pos, r, 0.0, TAU, segs, Color(c, (1.0 - t) * 0.9), maxf(1.0, float(s.width) * (1.0 - t * 0.6)), true)
+
+	# 4. Particles (embers, rock sparks, flux stardust, pressure burn sparks)
+	for p in particles:
+		var t := float(p.life) / float(p.max_life)
+		var alpha := (1.0 - t) * (1.0 - t)
+		var c: Color = p.color
+		canvas.draw_circle(p.pos, float(p.size) * (1.0 - t * 0.45), Color(c, alpha))
+
+	# 5. Cinematic event alert banner
+	_draw_event_banner(canvas)
+
+
+func _draw_asteroid(canvas: Node2D, rock: Dictionary) -> void:
+	var pos: Vector2 = rock.pos
+	var vel: Vector2 = rock.velocity
+	var id := int(rock.id)
+	var dir := vel.normalized() if vel.length_squared() > 0.0 else Vector2.RIGHT
+	var spin := float(id) * 1.3 + anim_time * (2.2 if dir.x >= 0.0 else -2.2)
+	var poly: PackedVector2Array = rock_polys[posmod(id, rock_polys.size())]
+
+	# Atmospheric plasma bow-shock glow on leading edge
+	var bow := pos + dir * 10.0
+	canvas.draw_circle(bow, Director.ROCK_RADIUS + 14.0, Color("ff5c21", 0.14))
+	canvas.draw_circle(bow, Director.ROCK_RADIUS + 5.0, Color("ff8c38", 0.24))
+
+	canvas.draw_set_transform(pos, spin)
+	# Dark outer shadow hull
+	canvas.draw_colored_polygon(poly, Color("3b271e"))
+	# Sunlit rocky inner face
+	var inner := PackedVector2Array()
+	for v in poly:
+		inner.append(v * 0.80 + Vector2(-2.5, -2.5))
+	canvas.draw_colored_polygon(inner, Color("855d47"))
+	# Specular mineral highlight facet
+	var hi := PackedVector2Array([
+		poly[5] * 0.55,
+		poly[6] * 0.65,
+		poly[7] * 0.58,
+		Vector2(-3.0, -3.0),
+	])
+	canvas.draw_colored_polygon(hi, Color("c49778"))
+	# Craters
+	canvas.draw_circle(Vector2(7.0, 6.0), 5.5, Color("4a3228"))
+	canvas.draw_circle(Vector2(-9.0, 9.0), 4.0, Color("4a3228"))
+	# Molten orange rim outline
+	var closed := PackedVector2Array(poly)
+	closed.append(poly[0])
+	canvas.draw_polyline(closed, Color("ff8833", 0.92), 2.2, true)
+	canvas.draw_set_transform(Vector2.ZERO)
+
+	# Fiery hot-edge crescent on leading side
+	var lead_angle := dir.angle()
+	canvas.draw_arc(pos, Director.ROCK_RADIUS + 1.0, lead_angle - 1.15, lead_angle + 1.15, 16, Color("ffd27d", 0.85), 3.0, true)
+
+
+func _draw_event_banner(canvas: Node2D) -> void:
+	var e := director.current
+	if e.is_empty():
+		return
+	var kind: StringName = e.kind
+	var accent: Color = EVENT_COLORS.get(kind, Color.WHITE)
+	var is_active := director.active
+	var bar_color := accent if is_active else WARN_AMBER
+	var total: float = maxf(1.0, float((e.end - e.start) if is_active else (e.start - e.warn)))
+	var remain_ticks: int = maxi(0, (int(e.end) if is_active else int(e.start)) - director.last_tick)
+	var ratio := clampf(float(remain_ticks) / total, 0.0, 1.0)
+	var seconds := float(remain_ticks) / 60.0
+
+	var rect := Rect2(660.0, 954.0, 600.0, 42.0)
+	canvas.draw_rect(rect, Color(INK, 0.88))
+	canvas.draw_rect(rect, Color(bar_color, 0.85), false, 2.0)
+	canvas.draw_rect(Rect2(rect.position.x, rect.position.y, 7.0, rect.size.y), bar_color)
+
+	# Live countdown / remaining progress bar along bottom edge
+	var bar_bg := Rect2(rect.position.x + 7.0, rect.end.y - 5.0, rect.size.x - 7.0, 5.0)
+	canvas.draw_rect(bar_bg, Color("17233b"))
+	canvas.draw_rect(Rect2(bar_bg.position, Vector2(bar_bg.size.x * ratio, bar_bg.size.y)), bar_color)
+
+	var label := ""
+	if is_active:
+		label = "%s  •  ACTIVE    %.1fs" % [Director.TITLES[kind].to_upper(), seconds]
+	else:
+		label = "!  INCOMING:  %s    %.1fs" % [Director.TITLES[kind].to_upper(), seconds]
+	canvas.draw_string(ThemeDB.fallback_font, Vector2(rect.position.x + 12.0, rect.position.y + 27.0), label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 16.0, 21, Color.WHITE if is_active else Color("ffe6b0"))

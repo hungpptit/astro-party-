@@ -1,23 +1,25 @@
 extends RefCounted
 
+const Arenas = preload("res://game/arenas/arena_catalog.gd")
 const Catalog = preload("res://data/catalog.gd")
 
 const Slot = preload("player_slot.gd")
 var slots: Array[Slot] = []
 var mode_id := &"ffa"
-var map_id := &"wrap"
+var map_id := &"aurora_ring"
 var match_seed := 1
 var rounds_to_win := 5
 var round_cap := 12
 var round_duration := 90
-var ruleset_version := "0.3"
-var events_enabled := false
+var ruleset_version := "0.4"
+var events_enabled := true
+var event_intensity := &"mild"
 var friendly_fire := false
 
 func validate(pads: Array = Input.get_connected_joypads()) -> String:
 	if slots.size() < 2 or slots.size() > 4:
 		return "Select 2 to 4 players"
-	if mode_id != &"ffa" or map_id not in [&"wrap",&"wall"] or events_enabled or friendly_fire:
+	if not Arenas.supports(map_id,mode_id) or event_intensity not in [&"mild",&"strong"] or friendly_fire:
 		return "Unsupported rules"
 	if rounds_to_win < 1 or rounds_to_win > round_cap or round_duration < 1:
 		return "Invalid round settings"

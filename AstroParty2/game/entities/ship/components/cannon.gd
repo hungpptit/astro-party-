@@ -10,10 +10,10 @@ func reset() -> void:
 	recovery = 0.0
 	reload_time = 0.0
 
-func step(dt: float, pressed: bool) -> bool:
+func step(dt: float, pressed: bool, refill_factor := 1.0) -> bool:
 	recovery = maxf(0, recovery - dt)
 	if ammo < DATA.capacity:
-		reload_time -= dt
+		reload_time -= dt / refill_factor
 		if reload_time <= 0.000001:
 			ammo += 1
 			reload_time = DATA.refill if ammo < DATA.capacity else 0.0

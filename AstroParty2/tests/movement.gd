@@ -58,14 +58,14 @@ func _physics_process(dt: float) -> bool:
 		print("wrap=",ship.position," expected=",expected)
 		check(ship.position.distance_to(expected) < 0.01,"Diagonal wrap")
 		check(ship.get_node("Hurtbox").global_position == ship.position,"Hurtbox")
-		lab.wraps = false
+		lab.config.map_id = &"debris_foundry"
 		lab.restart()
 		ship.position = Vector2(1895,540)
 	elif frame == 2:
 		cmd.dash_requested = true
 		ship.simulate(cmd,dt,Lab.SIZE,false)
 		check(ship.is_on_wall() and ship.position.x <= 1896.1,"Physical wall")
-		lab.wraps = true
+		lab.config.map_id = &"aurora_ring"
 		lab.restart()
 		ship.restart(Lab.SIZE / 2)
 	elif frame <= 57:

@@ -8,9 +8,13 @@ const LIFETIME := 900
 var items: Array[Dictionary] = []
 var rng := RandomNumberGenerator.new()
 var wraps := true
+const Arena = preload("res://game/arenas/arena.gd")
+var arena: Arena
+var hazards := []
 
 func reset(seed_value: int, wrap_map: bool) -> void:
 	items.clear()
+	hazards = []
 	rng.seed = hash([seed_value,"pickups"])
 	wraps = wrap_map
 	queue_redraw()
@@ -20,6 +24,8 @@ func offset(a: Vector2,b: Vector2) -> Vector2:
 	return (v+SIZE/2).posmodv(SIZE)-SIZE/2 if wraps else v
 
 func safe(p: Vector2,bodies: Dictionary) -> bool:
+	if arena and not arena.safe(p,42,hazards):
+		return false
 	if not Rect2(100,180,1720,780).has_point(p):
 		return false
 	for ship in bodies.values():
@@ -28,6 +34,15 @@ func safe(p: Vector2,bodies: Dictionary) -> bool:
 	for item in items:
 		if offset(p,item.pos).length() < 160:
 			return false
+	return true
+
+func drop(p: Vector2,tick: int,bodies: Dictionary,bonus_until := 0) -> bool:
+	var cap := 4 if bonus_until > tick else LIMIT
+	if items.size() >= cap or not safe(p,bodies):
+		return false
+	var kinds := Catalog.POWERS.keys()
+	items.append({"pos":p,"kind":kinds[rng.randi_range(0,kinds.size()-1)],
+		"until":bonus_until if bonus_until>tick else tick+LIFETIME})
 	return true
 
 func spawn(tick: int,bodies: Dictionary) -> void:
@@ -40,9 +55,7 @@ func spawn(tick: int,bodies: Dictionary) -> void:
 			p = Vector2(rng.randi_range(100,1819),rng.randi_range(180,959))
 		else:
 			p = fallback[i-12]
-		if safe(p,bodies):
-			var kinds := Catalog.POWERS.keys()
-			items.append({"pos":p,"kind":kinds[rng.randi_range(0,kinds.size()-1)],"until":tick+LIFETIME})
+		if drop(p,tick,bodies):
 			return
 
 func advance(tick: int,bodies: Dictionary) -> void:
@@ -67,7 +80,9 @@ func advance(tick: int,bodies: Dictionary) -> void:
 			if v.length() <= ship.stats.attraction and v.length() < nearest:
 				nearest = v.length()
 				attraction = v
-		item.pos += attraction.limit_length(6.0)
+		var next: Vector2 = item.pos + attraction.limit_length(6.0)
+		if not arena or arena.clear_at(next,19):
+			item.pos = next
 		if wraps:
 			item.pos = item.pos.posmodv(SIZE)
 	if tick % PERIOD == 0:

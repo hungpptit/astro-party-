@@ -99,6 +99,18 @@ func run(main: Node) -> void:
 			await process_frame
 	check(ui.hulls == [0,1,2,3],"All hull selectors")
 	await shot("ships")
+	click(ui.guide_button)
+	await process_frame
+	check(ui.guide_open and ui.buttons.size()==1,"Open ship comparison")
+	await shot("guide")
+	key(KEY_ESCAPE)
+	await process_frame
+	check(not ui.guide_open and ui.hulls == [0,1,2,3],"Close guide without losing selection")
+	click(ui.guide_button)
+	await process_frame
+	click(ui.buttons[0])
+	await process_frame
+	check(not ui.guide_open and ui.guide_button.has_focus(),"Return to ship selection")
 	ui.launch()
 	check(game.world != null and game.world.ships.size() == 4,"Four slots")
 	if game.world == null:

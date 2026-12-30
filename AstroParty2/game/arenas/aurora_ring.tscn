@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/arenas/arena.gd" id="1"]
+
+[node name="AuroraRing" type="StaticBody2D"]
+script = ExtResource("1")
+arena_id = &"aurora_ring"
+wraps = true
+landmarks = PackedVector2Array(360, 300, 1560, 300, 360, 780, 1560, 780)

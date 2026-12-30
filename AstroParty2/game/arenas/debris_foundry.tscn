@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://game/arenas/arena.gd" id="1"]
+
+[node name="DebrisFoundry" type="StaticBody2D"]
+script = ExtResource("1")
+arena_id = &"debris_foundry"
+obstacles = Array[Rect2]([Rect2(465, 320, 230, 100), Rect2(695, 360, 100, 95), Rect2(1125, 625, 100, 95), Rect2(1225, 660, 230, 100), Rect2(1250, 335, 150, 80), Rect2(520, 665, 150, 80)])

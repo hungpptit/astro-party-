@@ -2,6 +2,26 @@ extends Control
 
 const Catalog = preload("res://data/catalog.gd")
 var hulls := [0,0,0,0]
+var guide_open := false
+var guide_button: Button
+
+func ship_details(stats: Resource) -> Array[String]:
+	match stats.ship_id:
+		&"interceptor":
+			return ["Fastest in a straight line", "Dash recharges in %.1f s" % stats.dash_cooldown]
+		&"titan":
+			return ["Toughest hull, slowest turn", "Starts with %d shield each round" % stats.shield]
+		&"phantom":
+			return ["Fastest turn, lowest HP", "Dash leaves a %.2f s decoy" % (stats.decoy_ticks/60.0)]
+		&"engineer":
+			return ["Best for collecting powerups", "Pulls pickups from %d px away" % stats.attraction]
+	return ["",""]
+
+func toggle_guide() -> void:
+	guide_open = not guide_open
+	refresh()
+	if not guide_open:
+		guide_button.grab_focus()
 const Controller = preload("res://game/match/match_controller.gd")
 const State = Controller.State
 const Slot = Controller.Slot
@@ -17,7 +37,10 @@ var game: Controller
 var choices := [0,1,2,2]
 var ready_slots := [true,true,false,false]
 var pads := [-1,-1,-1,-1]
-var wrap_map := true
+const Arenas = Controller.World.Arenas
+var map_choice := 0
+var event_choice := 1
+const EVENT_OPTIONS := ["OFF","MILD","STRONG"]
 var warning := ""
 var confirm := ""
 var buttons: Array[Button] = []
@@ -36,7 +59,9 @@ func _ready() -> void:
 
 func settings() -> Config:
 	var cfg := Config.new()
-	cfg.map_id = &"wrap" if wrap_map else &"wall"
+	cfg.map_id = Arenas.NAMES.keys()[map_choice]
+	cfg.events_enabled = event_choice != 0
+	cfg.event_intensity = &"strong" if event_choice == 2 else &"mild"
 	for i in 4:
 		if choices[i] == 2:
 			continue
@@ -72,7 +97,11 @@ func change_hull(i: int) -> void:
 	refresh()
 
 func switch_map() -> void:
-	wrap_map = not wrap_map
+	map_choice = (map_choice+1)%Arenas.NAMES.size()
+	refresh()
+
+func switch_events() -> void:
+	event_choice = (event_choice+1)%EVENT_OPTIONS.size()
 	refresh()
 
 func launch() -> void:
@@ -135,22 +164,26 @@ func refresh() -> void:
 		b.hide()
 		b.queue_free()
 	buttons.clear()
-	if not confirm.is_empty():
+	if guide_open:
+		button("BACK TO LOBBY",Rect2(660,905,600,76),toggle_guide,CYAN,true)
+	elif not confirm.is_empty():
 		button("Cancel",Rect2(625,590,320,76),ask.bind(""))
 		button("Confirm",Rect2(975,590,320,76),accept,COLORS[1],true)
 	elif game.state == State.LOBBY:
 		for i in 4:
 			var x := 137 + 426*i
 			var mode: String = NAMES[choices[i]] if choices[i] != 3 else "PAD %d" % pads[i]
-			button(mode+"    ›",Rect2(x,533,368,64),cycle.bind(i),COLORS[i])
+			button(mode+"    ›",Rect2(x,578,368,58),cycle.bind(i),COLORS[i])
 			if choices[i] in [0,3]:
-				button("READY" if ready_slots[i] else "CLICK TO READY",Rect2(x,617,368,62),toggle.bind(i),COLORS[i],ready_slots[i])
+				button("READY" if ready_slots[i] else "CLICK TO READY",Rect2(x,652,368,58),toggle.bind(i),COLORS[i],ready_slots[i])
 		for i in 4:
 			if choices[i] != 2:
 				var id: StringName = Catalog.SHIPS.keys()[hulls[i]]
-				button(String(id).capitalize()+"    ›",Rect2(137+426*i,450,368,58),change_hull.bind(i),COLORS[i])
-		button("ARENA    /    "+("WRAP" if wrap_map else "WALL"),Rect2(112,810,412,84),switch_map)
-		button("START MATCH    ›",Rect2(1142,810,666,84),launch,CYAN,true)
+				button(String(id).capitalize()+"    ›",Rect2(137+426*i,410,368,58),change_hull.bind(i),COLORS[i])
+		button("MAP  /  "+Arenas.NAMES.values()[map_choice],Rect2(112,810,412,84),switch_map)
+		button("EVENTS  /  "+EVENT_OPTIONS[event_choice],Rect2(548,810,370,84),switch_events)
+		guide_button = button("COMPARE SHIPS",Rect2(942,810,410,84),toggle_guide)
+		button("START MATCH    ›",Rect2(1376,810,432,84),launch,CYAN,true)
 		button("EXIT",Rect2(1620,82,188,60),ask.bind("Exit game"))
 	elif game.state == State.PAUSED:
 		if game.missing.is_empty():
@@ -165,7 +198,7 @@ func refresh() -> void:
 		button("Lobby",Rect2(975,740,325,78),back_to_lobby)
 	if not buttons.is_empty():
 		var select := maxi(0,index)
-		if game.state == State.LOBBY and index < 0 and confirm.is_empty():
+		if game.state == State.LOBBY and not guide_open and index < 0 and confirm.is_empty():
 			select = buttons.size()-2
 		buttons[mini(select,buttons.size()-1)].grab_focus()
 	queue_redraw()
@@ -183,7 +216,9 @@ func _input(event: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 				return
 	if event.is_action_pressed("pause"):
-		if not confirm.is_empty():
+		if guide_open:
+			toggle_guide()
+		elif not confirm.is_empty():
 			ask("")
 		elif game.state == State.PAUSED:
 			game.resume_game()
@@ -221,29 +256,57 @@ func lobby_art() -> void:
 	for i in 4:
 		var x := 112+426*i
 		var c: Color = DIM if choices[i] == 2 else COLORS[i]
-		panel(Rect2(x,282,418,450))
-		draw_rect(Rect2(x,282,418,5),c)
+		panel(Rect2(x,260,418,504))
+		draw_rect(Rect2(x,260,418,5),c)
 		line_at(x+18,348,84,"P%d" % (i+1),35,c)
-		var center := Vector2(x+209,368)
+		var center := Vector2(x+209,335)
 		draw_arc(center,55,0,TAU,48,Color(c,0.25),2,true)
 		if choices[i] == 2:
-			line_at(x,436,418,"+",48,c)
+			line_at(x,352,418,"+",48,c)
 		else:
 			draw_set_transform(center,0)
 			draw_colored_polygon(Catalog.hull(Catalog.SHIPS.keys()[hulls[i]]),c)
 			draw_set_transform(Vector2.ZERO)
 			draw_circle(center,7,INK)
 		var hint: String = [KEYS[i],"AUTO PILOT","OPEN SLOT","LB   /   A"][choices[i]]
-		line_at(x,719,418,hint,21,WHITE)
+		line_at(x,746,418,hint,21,WHITE)
 		if choices[i] != 2:
 			var stats = Catalog.SHIPS.values()[hulls[i]]
 			line_at(x+296,346,118,"%d HP" % stats.hp,21,c)
+			var details := ship_details(stats)
+			line_at(x,508,418,details[0],22,WHITE)
+			line_at(x,544,418,details[1],21,DIM)
 		if choices[i] in [1,2]:
-			line_at(x,659,418,"READY" if choices[i]==1 else "CLICK EMPTY TO JOIN",22,c)
-	line_at(535,861,599,"2 – 4 SLOTS    /    4 SHIPS",23,DIM)
+			line_at(x,690,418,"READY" if choices[i]==1 else "CLICK EMPTY TO JOIN",22,c)
 	line_at(100,976,1720,"Hold turn to steer     •     Double-tap to dash     •     Tap fire to shoot" if warning.is_empty() else warning,27,DIM if warning.is_empty() else COLORS[1])
 
+func draw_guide() -> void:
+	draw_rect(Rect2(0,0,1920,1080),INK)
+	line_at(0,116,1920,"Compare ships",60)
+	line_at(0,177,1920,"Select a ship by clicking its name in the lobby",26,DIM)
+	for i in 4:
+		var x := 112+426*i
+		var stats = Catalog.SHIPS.values()[i]
+		var details := ship_details(stats)
+		panel(Rect2(x,235,418,605))
+		draw_set_transform(Vector2(x+209,322),0,Vector2(1.7,1.7))
+		draw_colored_polygon(Catalog.hull(stats.ship_id),CYAN)
+		draw_set_transform(Vector2.ZERO)
+		line_at(x,430,418,String(stats.ship_id).capitalize(),36,CYAN)
+		line_at(x,485,418,details[0],22)
+		line_at(x,521,418,details[1],21,DIM)
+		var values := ["%d" % stats.hp,"%d px/s" % stats.speed,"%d px/s²" % stats.acceleration,"%d°/s" % stats.turn_degrees,"%.1f s" % stats.dash_cooldown]
+		var names := ["Hull HP","Top speed","Acceleration","Turn rate","Dash recharge"]
+		for row in names.size():
+			var y := 602+row*49
+			draw_line(Vector2(x+28,y-33),Vector2(x+390,y-33),Color("30415d"))
+			line_at(x+30,y,358,names[row],23,DIM,HORIZONTAL_ALIGNMENT_LEFT)
+			line_at(x+30,y,358,values[row],23,WHITE,HORIZONTAL_ALIGNMENT_RIGHT)
+
 func _draw() -> void:
+	if guide_open:
+		draw_guide()
+		return
 	if game.state == State.LOBBY:
 		lobby_art()
 	else:
@@ -290,7 +353,7 @@ func draw_match() -> void:
 			var status_area := Rect2(x,118,390,36)
 			panel(status_area,hud_fill(status_area,world.ships,1.0))
 			line_at(x,144,390,"  |  ".join(status),18,CYAN)
-	line_at(0,1047,1920,"ESC    PAUSE       /       "+("WRAP" if world.wraps else "WALL")+"      /      FIRST TO 5",22,DIM)
+	line_at(0,1047,1920,"ESC    PAUSE       /       "+Arenas.NAMES[world.arena.arena_id]+"      /      FIRST TO 5",22,DIM)
 	if game.state in [State.COUNTDOWN,State.RESUMING]:
 		line_at(0,534,1920,"READY" if game.state==State.RESUMING else str(ceili(game.delay/60.0)),82,CYAN)
 	if game.state == State.PAUSED:

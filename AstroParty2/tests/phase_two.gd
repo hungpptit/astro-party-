@@ -25,6 +25,7 @@ func check(ok: bool, detail: String) -> void:
 func settings(count: int, bots := false) -> Config:
 	var cfg := Config.new()
 	cfg.match_seed = 739
+	cfg.events_enabled = false # Isolate the original 90-second FFA fixtures.
 	for i in count:
 		cfg.slots.append(Slot.new(i+1,Slot.BOT if bots and i > 0 else Slot.KEYBOARD))
 	return cfg

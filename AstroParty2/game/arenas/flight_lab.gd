@@ -1,5 +1,17 @@
 extends Node2D
 
+const Arena = preload("res://game/arenas/arena.gd")
+const Arenas = preload("res://game/arenas/arena_catalog.gd")
+const Director = preload("res://game/events/event_director.gd")
+const Visuals = preload("res://game/arenas/arena_visuals.gd")
+signal arena_changed(arena: Arena)
+var arena: Arena
+var director := Director.new()
+var visuals: Visuals
+var last_event := &""
+var previous_event := &""
+var round_index := 0
+
 const Catalog = preload("res://data/catalog.gd")
 const Abilities = preload("res://game/entities/weapons/abilities.gd")
 const Pickups = preload("res://game/entities/pickups/pickups.gd")
@@ -41,7 +53,6 @@ func _ready() -> void:
 	if config == null:
 		config = Config.new()
 		config.slots.assign([Slot.new(1,Slot.KEYBOARD),Slot.new(2,Slot.KEYBOARD)])
-	wraps = config.map_id == &"wrap"
 	for normal: Vector2 in [Vector2.RIGHT,Vector2.LEFT,Vector2.DOWN,Vector2.UP]:
 		var plane := WorldBoundaryShape2D.new()
 		plane.normal = normal
@@ -50,6 +61,9 @@ func _ready() -> void:
 		edge.shape = plane
 		walls.add_child(edge)
 	add_child(walls)
+	visuals = Visuals.new()
+	add_child(visuals)
+	visuals.attach(self)
 	add_child(pickups)
 	add_child(abilities)
 	for slot in config.slots:
@@ -83,15 +97,50 @@ func _ready() -> void:
 		marker.text = "P%d" % slot.slot_id
 		add_child(marker)
 		markers.append(marker)
+	add_child(visuals.overlay)
 	restart()
+
+func _exit_tree() -> void:
+	director.clear()
 
 func clear_rounds() -> void:
 	for bullet in rounds:
 		bullet.free()
 	rounds.clear()
 
+func select_arena(index: int) -> void:
+	var id := Arenas.select(config.map_id,config.match_seed,config.ruleset_version,index)
+	if arena == null or id != arena.arena_id:
+		if arena:
+			arena.free()
+		arena = Arenas.SCENES[id].instantiate()
+		add_child(arena)
+		move_child(arena,0)
+		pickups.arena = arena
+		arena_changed.emit(arena)
+	wraps = arena.wraps
+
+func danger_zones() -> Array:
+	var zones := []
+	for e in abilities.effects:
+		if e.kind == &"mine":
+			zones.append({"pos":e.pos,"radius":145.0})
+	for bullet in rounds:
+		zones.append({"pos":bullet.position,"radius":32.0})
+	return zones
+
+func event_exclusions() -> Array:
+	var zones := danger_zones()
+	for ship in ships:
+		if ship.health.hp > 0:
+			zones.append({"pos":ship.position,"radius":145.0})
+	for item in pickups.items:
+		zones.append({"pos":item.pos,"radius":100.0})
+	return zones
+
 func restart(generation := 1, index := 1) -> void:
 	clear_rounds()
+	select_arena(index)
 	walls.collision_layer = 0 if wraps else 1
 	tick = 0
 	serial = 0
@@ -101,19 +150,25 @@ func restart(generation := 1, index := 1) -> void:
 	round_seed = hash([config.match_seed,index,config.ruleset_version])
 	abilities.reset(bodies,wraps,generation)
 	pickups.reset(round_seed,wraps)
+	if index != round_index:
+		previous_event = last_event
+		round_index = index
+	last_event = previous_event
+	director.reset(arena,round_seed,generation,config,previous_event)
+	var formation := arena.formation(ships.size())
+	assert(formation.size()==ships.size(),"Invalid arena formation")
 	for i in ships.size():
 		pilots[i].reset()
 		if pilots[i] is Bot:
 			pilots[i].rng.seed = hash([round_seed,pilots[i].slot,"aim"])
-		var origin: Vector2 = START[i%2]
-		if ships.size() > 2:
-			var a := TAU*i/ships.size() + PI*0.25
-			origin = SIZE/2 + Vector2.from_angle(a)*Vector2(680,400)
+		var origin := formation[i]
 		ships[i].restart(origin)
 		ships[i].rotation = (SIZE/2-origin).angle()
 		trails[i].clear_points()
 		vectors[i].clear_points()
 	update_markers()
+	if visuals != null:
+		visuals.reset_round()
 	queue_redraw()
 
 func capture(event: InputEvent) -> void:
@@ -139,6 +194,13 @@ func advance(dt: float) -> void:
 	if outcome != null:
 		return
 	tick += 1
+	var need_zones: bool = director.cursor < director.schedule.size() and tick == director.schedule[director.cursor].warn
+	need_zones = need_zones or (not director.current.is_empty() and director.current.start == tick)
+	director.advance_clock(tick,event_exclusions() if need_zones else [])
+	if director.active:
+		last_event = director.current.kind
+	var has_gates := not arena.gates.is_empty() or not director.gates.is_empty()
+	var danger := danger_zones() if has_gates else []
 	var before := snapshot()
 	var commands := []
 	for i in pilots.size():
@@ -158,9 +220,13 @@ func advance(dt: float) -> void:
 		if ship.health.hp <= 0:
 			continue
 		var cmd: Pilot.Command = commands[i]
+		if not cmd.dash_requested or ship.dash.cooldown > 0:
+			director.pull(ship,dt)
 		ship.simulate(cmd,dt,SIZE,wraps)
+		if has_gates:
+			director.transit(cmd.slot_id,bodies,tick,danger)
 		var use_power := cmd.fire_pressed and ship.power != &""
-		var fired := ship.cannon.step(dt,cmd.fire_pressed and not use_power)
+		var fired := ship.cannon.step(dt,cmd.fire_pressed and not use_power,director.recharge_factor())
 		if use_power:
 			abilities.activate(cmd.slot_id,tick)
 		elif fired:
@@ -187,22 +253,31 @@ func advance(dt: float) -> void:
 	var hits := []
 	for j in range(rounds.size()-1,-1,-1):
 		var bullet := rounds[j]
-		if bullet.sweep(dt,SIZE,wraps,bodies,tick,hits):
+		if bullet.sweep(dt,SIZE,wraps,bodies,tick,hits,arena.obstacles):
 			rounds.remove_at(j)
 			bullet.free()
 	abilities.advance(tick,hits)
+	director.hazards(bodies,hits)
 	resolver.resolve(hits,bodies,tick)
 	abilities.cleanup()
 	update_markers()
 	outcome = FFA.evaluate(snapshot(), tick >= config.round_duration*60)
 	if outcome != null:
 		clear_rounds()
+		director.clear()
 		abilities.reset(bodies,wraps,resolver.generation)
 		pickups.reset(round_seed,wraps)
 		for ship in ships:
 			ship.clear_effects()
+		if visuals != null:
+			visuals.reset_round()
 	else:
+		pickups.hazards = director.exclusions()
+		pickups.hazards.append_array(danger_zones())
 		pickups.advance(tick,bodies)
+		if director.running(&"supply") and director.current.start == tick:
+			for p in director.current.points:
+				pickups.drop(p,tick,bodies,director.current.end)
 
 func update_markers() -> void:
 	for i in ships.size():
@@ -229,16 +304,4 @@ func soft_separate(a: Ship, b: Ship) -> void:
 			ship.move_and_collide(displacement)
 
 func _draw() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 83
-	for i in 560:
-		draw_circle(Vector2(rng.randf(),rng.randf()) * SIZE, rng.randf_range(0.6,2.0), Color("567399"))
-	for x in range(0,1920,120):
-		draw_line(Vector2(x,0),Vector2(x,1080),Color("18223c"))
-	for y in range(0,1080,120):
-		draw_line(Vector2(0,y),Vector2(1920,y),Color("18223c"))
-	for p: Vector2 in [Vector2(360,300),Vector2(1560,300),Vector2(360,780),Vector2(1560,780)]:
-		draw_arc(p,32,0,TAU,48,Color("285072"),2,true)
-		draw_circle(p,4,ICE)
-	draw_arc(SIZE/2,165,0,TAU,96,Color("285072"),2,true)
-	draw_rect(Rect2(Vector2.ZERO,SIZE).grow(-4), ICE if wraps else AMBER,false,6)
+	pass

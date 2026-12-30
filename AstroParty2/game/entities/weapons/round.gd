@@ -24,7 +24,7 @@ var generation := 0
 var hit_id := 0
 
 # Resolve the first circle entry along the swept segment, even across a seam.
-func sweep(dt: float, size: Vector2, wraps: bool, bodies: Dictionary, tick: int, hits: Array) -> bool:
+func sweep(dt: float, size: Vector2, wraps: bool, bodies: Dictionary, tick: int, hits: Array, obstacles: Array = []) -> bool:
 	var travel := velocity * minf(remaining, dt)
 	if initial:
 		travel += Vector2.from_angle(rotation) * 60.0
@@ -41,6 +41,27 @@ func sweep(dt: float, size: Vector2, wraps: bool, bodies: Dictionary, tick: int,
 			elif endpoint[axis] >= size[axis]:
 				fraction = minf(fraction, (size[axis] - position[axis]) / travel[axis])
 		endpoint = position.lerp(endpoint, fraction)
+	var barrier := INF
+	for rect: Rect2 in obstacles:
+		# Swept AABB slab test, including the first tick's muzzle offset.
+		var box := rect.grow(RADIUS)
+		var enter := 0.0
+		var leave := 1.0
+		for axis in 2:
+			var d := endpoint[axis] - position[axis]
+			if is_zero_approx(d):
+				if position[axis] < box.position[axis] or position[axis] > box.end[axis]:
+					leave = -1
+				continue
+			var lo := (box.position[axis]-position[axis])/d
+			var hi := (box.end[axis]-position[axis])/d
+			enter = maxf(enter,minf(lo,hi))
+			leave = minf(leave,maxf(lo,hi))
+		if enter <= leave:
+			barrier = minf(barrier,enter)
+	if barrier != INF:
+		stop = true
+		endpoint = position.lerp(endpoint,barrier)
 	var ray := endpoint - position
 	var length := ray.length()
 	var direction := ray.normalized()

@@ -1,2 +1,5 @@
 asset_id,path,type,author,source,license,attribution,dimensions,status,owner
 ART-PLACEHOLDER-01,procedural_geometry,vfx/ship,Project Team,Godot Primitive / Code,Original,None,1920x1080 arena,active,Dev
+ART-SHADER-01,res://assets/shaders/space_backdrop.gdshader,shader/arena,Project Team,Original GLSL 2D,Original,None,1920x1080 procedural,active,Dev
+ART-SHADER-02,res://assets/shaders/flux_well.gdshader,shader/event,Project Team,Original GLSL 2D,Original,None,230px radius wrap-aware,active,Dev
+ART-SHADER-03,res://assets/shaders/zone_pressure.gdshader,shader/event,Project Team,Original GLSL 2D,Original,None,1920x1080 dynamic storm,active,Dev
