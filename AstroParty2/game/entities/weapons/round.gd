@@ -19,9 +19,11 @@ func launch(slot: int, body: CharacterBody2D) -> void:
 	velocity = forward * 850 + body.velocity.limit_length(180)
 	body.velocity -= forward * RECOIL
 
-# One opposing circle in this two-slot lab. Sweep the muzzle offset as well
-# so a close target cannot be skipped. Return true when the round expires.
-func advance(dt: float, size: Vector2, wraps: bool, target: Ship) -> bool:
+var generation := 0
+var hit_id := 0
+
+# Resolve the first circle entry along the swept segment, even across a seam.
+func sweep(dt: float, size: Vector2, wraps: bool, bodies: Dictionary, tick: int, hits: Array) -> bool:
 	var travel := velocity * minf(remaining, dt)
 	if initial:
 		travel += Vector2.from_angle(rotation) * 60.0
@@ -38,13 +40,30 @@ func advance(dt: float, size: Vector2, wraps: bool, target: Ship) -> bool:
 			elif endpoint[axis] >= size[axis]:
 				fraction = minf(fraction, (size[axis] - position[axis]) / travel[axis])
 		endpoint = position.lerp(endpoint, fraction)
-	var center := target.position
-	if wraps and not stop:
-		center = position + (center - position + size/2).posmodv(size) - size/2
-	var nearest := Geometry2D.get_closest_point_to_segment(center, position, endpoint)
-	if nearest.distance_squared_to(center) <= (target.radius + RADIUS) ** 2:
-		if target.protection <= 0.000001:
-			target.health.damage(DAMAGE, source_slot)
+	var ray := endpoint - position
+	var length := ray.length()
+	var direction := ray.normalized()
+	var first := INF
+	var victim := 0
+	for id in bodies:
+		var target: Ship = bodies[id]
+		if id == source_slot or target.health.hp <= 0:
+			continue
+		var offset := target.position - position
+		if wraps and not stop:
+			offset = (offset + size/2).posmodv(size) - size/2
+		var projected := offset.dot(direction)
+		var discriminant := (target.radius + RADIUS) ** 2 - offset.length_squared() + projected ** 2
+		if discriminant < 0:
+			continue
+		var root := sqrt(discriminant)
+		var entry := maxf(0,projected-root)
+		if projected+root >= 0 and entry <= length and (entry < first or (entry == first and id < victim)):
+			first = entry
+			victim = id
+	if victim != 0:
+		hits.append({"generation":generation,"tick":tick,"hit_id":hit_id,
+			"source":source_slot,"target":victim,"amount":DAMAGE,"kind":&"bullet"})
 		return true
 	if stop or remaining <= 0.000001:
 		return true

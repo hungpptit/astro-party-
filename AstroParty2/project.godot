@@ -11,6 +11,7 @@ config_version=5
 [application]
 
 config/name="AstroParty2"
+config/version="0.2.0"
 config/description="Astro Party 2.0 - Space Arena Battle (Godot 4)"
 run/main_scene="res://core/app_root.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")

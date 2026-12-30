@@ -1,0 +1,287 @@
+extends Control
+
+const Controller = preload("res://game/match/match_controller.gd")
+const State = Controller.State
+const Slot = Controller.Slot
+const Config = Controller.Config
+const COLORS = Controller.World.COLORS
+const WHITE := Color("edf5ff")
+const DIM := Color("99accd")
+const CYAN := Color("65ecff")
+const INK := Color("080f21")
+const KEYS := ["1   /   2","V   /   B","←   /   →","NUM 8   /   9"]
+const NAMES := ["KEYBOARD","BOT","EMPTY"]
+var game: Controller
+var choices := [0,1,2,2]
+var ready_slots := [true,true,false,false]
+var pads := [-1,-1,-1,-1]
+var wrap_map := true
+var warning := ""
+var confirm := ""
+var buttons: Array[Button] = []
+var menu_pad := -1
+var stars := PackedVector2Array()
+
+func _ready() -> void:
+	size = Vector2(1920,1080)
+	mouse_filter = MOUSE_FILTER_IGNORE
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 409
+	for n in 370:
+		stars.append(Vector2(rng.randf()*1920,rng.randf()*1080))
+	game.changed.connect(refresh)
+	refresh()
+
+func settings() -> Config:
+	var cfg := Config.new()
+	cfg.map_id = &"wrap" if wrap_map else &"wall"
+	for i in 4:
+		if choices[i] == 2:
+			continue
+		var kind: int = [Slot.KEYBOARD,Slot.BOT,Slot.EMPTY,Slot.PAD][choices[i]]
+		var slot := Slot.new(i+1,kind,pads[i])
+		slot.ready = ready_slots[i]
+		cfg.slots.append(slot)
+	return cfg
+
+func cycle(i: int) -> void:
+	var devices := Input.get_connected_joypads()
+	var current: int = choices[i]
+	if current == 3 and devices.has(pads[i]) and devices.find(pads[i])+1 < devices.size():
+		pads[i] = devices[devices.find(pads[i])+1]
+	else:
+		choices[i] = (current+1) % (3 if devices.is_empty() else 4) if current != 3 else 0
+		pads[i] = devices[0] if choices[i] == 3 else -1
+	ready_slots[i] = choices[i] == 1
+	warning = ""
+	refresh()
+
+func toggle(i: int) -> void:
+	ready_slots[i] = not ready_slots[i]
+	warning = ""
+	refresh()
+
+func switch_map() -> void:
+	wrap_map = not wrap_map
+	refresh()
+
+func launch() -> void:
+	var cfg := settings()
+	cfg.match_seed = Time.get_ticks_usec()
+	warning = ""
+	warning = game.start(cfg)
+	queue_redraw()
+
+func replay() -> void:
+	warning = ""
+	warning = game.rematch(Input.is_key_pressed(KEY_SHIFT))
+	queue_redraw()
+
+func ask(action: String) -> void:
+	confirm = action
+	refresh()
+
+func accept() -> void:
+	var action := confirm
+	confirm = ""
+	if action == "Restart round":
+		game.restart_current()
+		if game.state == State.PAUSED:
+			refresh()
+	elif action == "Exit game":
+		get_tree().quit()
+	else:
+		warning = ""
+		game.lobby()
+
+func style(fill: Color, border: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = fill
+	box.border_color = border
+	box.set_border_width_all(2)
+	box.set_corner_radius_all(12)
+	return box
+
+func button(caption: String, rect: Rect2, callback: Callable, color := WHITE, primary := false) -> Button:
+	var b := Button.new()
+	b.text = caption
+	b.position = rect.position
+	b.size = rect.size
+	b.add_theme_font_size_override("font_size",25)
+	for key in ["font_color","font_hover_color","font_focus_color","font_pressed_color"]:
+		b.add_theme_color_override(key,INK if primary else color)
+	b.add_theme_stylebox_override("normal",style(color if primary else Color("15233d"),color if primary else Color("2b4161")))
+	b.add_theme_stylebox_override("hover",style(color.lightened(0.2) if primary else Color("223959"),color))
+	b.add_theme_stylebox_override("pressed",style(color if primary else Color("101932"),color))
+	b.add_theme_stylebox_override("focus",style(Color.TRANSPARENT,WHITE))
+	b.pressed.connect(callback)
+	add_child(b)
+	buttons.append(b)
+	return b
+
+func refresh() -> void:
+	var index := buttons.find(get_viewport().gui_get_focus_owner())
+	for b in buttons:
+		b.hide()
+		b.queue_free()
+	buttons.clear()
+	if not confirm.is_empty():
+		button("Cancel",Rect2(625,590,320,76),ask.bind(""))
+		button("Confirm",Rect2(975,590,320,76),accept,COLORS[1],true)
+	elif game.state == State.LOBBY:
+		for i in 4:
+			var x := 137 + 426*i
+			var mode: String = NAMES[choices[i]] if choices[i] != 3 else "PAD %d" % pads[i]
+			button(mode+"    ›",Rect2(x,543,368,68),cycle.bind(i),COLORS[i])
+			if choices[i] in [0,3]:
+				button("READY" if ready_slots[i] else "CLICK TO READY",Rect2(x,635,368,62),toggle.bind(i),COLORS[i],ready_slots[i])
+		button("ARENA    /    "+("WRAP" if wrap_map else "WALL"),Rect2(112,810,412,84),switch_map)
+		button("START MATCH    ›",Rect2(1142,810,666,84),launch,CYAN,true)
+		button("EXIT",Rect2(1620,82,188,60),ask.bind("Exit game"))
+	elif game.state == State.PAUSED:
+		if game.missing.is_empty():
+			button("Resume",Rect2(696,444,528,74),game.resume_game,CYAN,true)
+		else:
+			button("Replace disconnected pads with bots",Rect2(660,444,600,74),game.replace_missing,CYAN,true)
+		if game.previous != State.ROUND_RESULT and game.missing.is_empty():
+			button("Restart round",Rect2(696,540,528,74),ask.bind("Restart round"))
+		button("Return to lobby",Rect2(696,636,528,74),ask.bind("Return to lobby"))
+	elif game.state == State.MATCH_RESULT:
+		button("Rematch",Rect2(620,740,325,78),replay,CYAN,true)
+		button("Lobby",Rect2(975,740,325,78),back_to_lobby)
+	if not buttons.is_empty():
+		var select := maxi(0,index)
+		if game.state == State.LOBBY and index < 0 and confirm.is_empty():
+			select = buttons.size()-2
+		buttons[mini(select,buttons.size()-1)].grab_focus()
+	queue_redraw()
+
+func back_to_lobby() -> void:
+	warning = ""
+	game.lobby()
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		if not buttons.is_empty():
+			if menu_pad not in Input.get_connected_joypads():
+				menu_pad = Input.get_connected_joypads()[0] if not Input.get_connected_joypads().is_empty() else -1
+			if event.device != menu_pad:
+				get_viewport().set_input_as_handled()
+				return
+	if event.is_action_pressed("pause"):
+		if not confirm.is_empty():
+			ask("")
+		elif game.state == State.PAUSED:
+			game.resume_game()
+		elif game.state == State.LOBBY:
+			ask("Exit game")
+		else:
+			game.pause_game()
+		get_viewport().set_input_as_handled()
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3 and game.world:
+		game.world.debug = not game.world.debug
+	if game.state == State.PLAYING:
+		game.world.capture(event)
+
+func _process(_dt: float) -> void:
+	if game.state != State.LOBBY:
+		queue_redraw()
+
+func line_at(x: float,y: float,w: float,caption: String,px: int,color := WHITE,align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
+	draw_string(ThemeDB.fallback_font,Vector2(x,y),caption,align,w,px,color)
+
+func panel(rect: Rect2,fill := Color("101c34")) -> void:
+	draw_rect(rect,fill)
+	draw_rect(rect,Color("30415d"),false,2)
+
+func lobby_art() -> void:
+	draw_rect(Rect2(0,0,1920,1080),INK)
+	for p in stars:
+		draw_circle(p,1.4,Color("374c72"))
+	for r in [415,493,545]:
+		draw_arc(Vector2(1450,90),r,0,TAU,120,Color("1b3050"),2,true)
+	line_at(112,104,900,"ASTRO PARTY     /     LOCAL ARENA",26,CYAN,HORIZONTAL_ALIGNMENT_LEFT)
+	line_at(108,210,980,"Free for all",82,WHITE,HORIZONTAL_ALIGNMENT_LEFT)
+	line_at(810,200,990,"FIRST TO 5      /      90 SECONDS      /      12 ROUND LIMIT",26,DIM,HORIZONTAL_ALIGNMENT_RIGHT)
+	for i in 4:
+		var x := 112+426*i
+		var c: Color = DIM if choices[i] == 2 else COLORS[i]
+		panel(Rect2(x,282,418,450))
+		draw_rect(Rect2(x,282,418,5),c)
+		line_at(x,349,418,"P%d" % (i+1),38,c)
+		var center := Vector2(x+209,420)
+		draw_arc(center,55,0,TAU,48,Color(c,0.25),2,true)
+		if choices[i] == 2:
+			line_at(x,436,418,"+",48,c)
+		else:
+			draw_colored_polygon(PackedVector2Array([center+Vector2(44,0),center+Vector2(-32,28),center+Vector2(-20,0),center+Vector2(-32,-28)]),c)
+			draw_circle(center,7,INK)
+		var hint: String = [KEYS[i],"AUTO PILOT","OPEN SLOT","LB   /   A"][choices[i]]
+		line_at(x,515,418,hint,23,WHITE)
+		if choices[i] in [1,2]:
+			line_at(x,676,418,"READY" if choices[i]==1 else "CLICK EMPTY TO JOIN",22,c)
+	line_at(535,861,599,"2 – 4 SLOTS    /    INTERCEPTOR",23,DIM)
+	line_at(100,976,1720,"Hold turn to steer     •     Double-tap to dash     •     Tap fire to shoot" if warning.is_empty() else warning,27,DIM if warning.is_empty() else COLORS[1])
+
+func _draw() -> void:
+	if game.state == State.LOBBY:
+		lobby_art()
+	else:
+		draw_match()
+	if not confirm.is_empty():
+		draw_rect(Rect2(0,0,1920,1080),Color(INK,0.96))
+		line_at(0,490,1920,confirm+"?",55)
+
+func draw_match() -> void:
+	var world := game.world
+	var board := game.board
+	var seconds := ceili((board.config.round_duration*60-world.tick)/60.0)
+	var title := "R%02d  %02d:%02d" % [game.round_id,seconds/60,seconds%60]
+	line_at(730,66,460,title,30)
+	if world.debug:
+		var info := "SEED %d    /    ROUND SEED %d    /    TICK %d    /    %d FPS" % [
+			board.config.match_seed,world.round_seed,world.tick,Engine.get_frames_per_second()]
+		line_at(0,1006,1920,info,22,CYAN)
+	for i in world.ships.size():
+		var ship := world.ships[i]
+		var slot = board.config.slots[i]
+		var id: int = slot.slot_id
+		var x: int = [25,425,1105,1505][i] if world.ships.size() == 4 else [25,1505,425][i]
+		var c: Color = COLORS[id-1]
+		var area := Rect2(x,16,390,101)
+		var occupied := false
+		for other in world.ships:
+			if other.visible and area.grow(48).has_point(other.position):
+				occupied = true
+		panel(area,Color(INK,0.24 if occupied else 0.88))
+		var tag := "BOT" if slot.controller_type == Slot.BOT else "PILOT"
+		line_at(x+14,50,360,"P%d   %s     %d HP       %d / 5" % [id,tag,ship.health.hp,board.scores[id]],23,c)
+		draw_rect(Rect2(x+20,61,350,5),Color("293b57"))
+		draw_rect(Rect2(x+20,61,350.0*ship.health.hp/ship.stats.hp,5),c)
+		var text := "OUT"
+		if ship.health.hp > 0:
+			var cd := "READY" if ship.dash.cooldown == 0 else "%.1fs" % ship.dash.cooldown
+			text = "AMMO  %d / 2       DASH  %s" % [ship.cannon.ammo,cd]
+		line_at(x,98,390,text,21)
+	line_at(0,1047,1920,"ESC    PAUSE       /       "+("WRAP" if world.wraps else "WALL")+"      /      FIRST TO 5",22,DIM)
+	if game.state in [State.COUNTDOWN,State.RESUMING]:
+		line_at(0,534,1920,"READY" if game.state==State.RESUMING else str(ceili(game.delay/60.0)),82,CYAN)
+	if game.state == State.PAUSED:
+		draw_rect(Rect2(0,0,1920,1080),Color(INK,0.88))
+		line_at(0,363,1920,"Paused" if game.missing.is_empty() else "Reconnect gamepad",55)
+	if game.state in [State.ROUND_RESULT,State.MATCH_RESULT]:
+		var final := game.state == State.MATCH_RESULT
+		var last: Dictionary = board.history.back()
+		var winner: int = board.winner if final else last.winner
+		panel(Rect2(482,298,956,548),Color(INK,0.96))
+		line_at(0,375,1920,"MATCH COMPLETE" if final else "ROUND %d    /    %s" % [game.round_id,last.reason.to_upper()],25,DIM)
+		line_at(0,472,1920,"DRAW" if winner == 0 else "P%d WINS" % winner,66,WHITE if winner == 0 else COLORS[winner-1])
+		var n := 0
+		for id in board.scores:
+			line_at(0,536+n*48,1920,"P%d      •      %d pts" % [id,board.scores[id]],29,COLORS[id-1])
+			n += 1
+		if not final:
+			line_at(0,778,1920,("Final scores" if board.finished else "Next round")+" in %d" % ceili(game.delay/60.0),25,DIM)
+		elif not warning.is_empty():
+			line_at(0,904,1920,warning,24,COLORS[1])

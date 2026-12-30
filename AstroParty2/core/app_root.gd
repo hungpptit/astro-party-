@@ -13,7 +13,12 @@ const REQUIRED_ACTIONS: Array[StringName] = [
 
 
 func _ready() -> void:
-	add_child(preload("res://game/arenas/flight_lab.gd").new())
+	var game := preload("res://game/match/match_controller.gd").new()
+	add_child(game)
+	var screen := preload("res://ui/ffa_screen.gd").new()
+	screen.game = game
+	add_child(screen)
+	screen.z_index = 20
 	$SmokeUI.visible = false
 	$SmokeUI/MarginContainer.position.y = 130
 	var missing_actions: Array[String] = []
@@ -28,7 +33,7 @@ func _ready() -> void:
 		action_status = "MISSING: %s" % ", ".join(missing_actions)
 
 	status_label.text = (
-		"AstroParty2 — Phase 0 Foundation Smoke Test\n"
+		"AstroParty2 — FFA 0.2.0\n"
 		+ "Viewport: %dx%d | Physics: %d Hz | Renderer: %s\n"
 		+ "InputMap: %s"
 	) % [

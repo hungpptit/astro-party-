@@ -2,12 +2,25 @@ extends SceneTree
 
 const Lab = preload("res://game/arenas/flight_lab.gd")
 const Round = preload("res://game/entities/weapons/round.gd")
-var lab := Lab.new()
+const Controller = preload("res://game/match/match_controller.gd")
+const Screen = preload("res://ui/ffa_screen.gd")
+var game := Controller.new()
+var ui := Screen.new()
+var lab: Lab
 var failures := 0
 var step := -1
 
 func _initialize() -> void:
-	root.add_child(lab)
+	root.add_child(game)
+	ui.game = game
+	root.add_child(ui)
+	call_deferred("setup")
+
+func setup() -> void:
+	ui.choices[1] = 0
+	ui.launch()
+	lab = game.world
+	game.set_physics_process(false)
 
 func check(ok: bool, message: String) -> void:
 	if not ok:
@@ -19,9 +32,16 @@ func tap(key: Key) -> void:
 	event.keycode = key
 	event.physical_keycode = key
 	event.pressed = true
-	lab._input(event)
+	ui._input(event)
 	event.pressed = false
-	lab._input(event)
+	ui._input(event)
+
+func advance_shot(bullet: Round, target: Lab.Ship) -> bool:
+	var hits := []
+	var expired := bullet.sweep(1.0/60,Lab.SIZE,lab.wraps,{2:target},0,hits)
+	if not hits.is_empty():
+		target.health.damage(hits[0].amount,1)
+	return expired
 
 func projectile_checks() -> void:
 	var a := lab.ships[0]
@@ -31,38 +51,41 @@ func projectile_checks() -> void:
 	b.position = Vector2(38,500)
 	b.protection = 0
 	bullet.launch(1,a)
-	check(bullet.advance(1.0/60,Lab.SIZE,true,b) and b.health.hp == 65,"Hit at seam")
+	check(advance_shot(bullet,b) and b.health.hp == 65,"Hit at seam")
 	bullet.free()
 	bullet = Round.new()
 	bullet.launch(1,a)
-	check(bullet.advance(1.0/60,Lab.SIZE,false,b) and b.health.hp == 65,"Wall absorbs")
+	lab.wraps = false
+	check(advance_shot(bullet,b) and b.health.hp == 65,"Wall absorbs")
 	bullet.free()
 	bullet = Round.new()
+	lab.wraps = true
 	b.position.y = 800
 	bullet.launch(1,a)
-	check(not bullet.advance(1.0/60,Lab.SIZE,true,b) and bullet.crossed,"First wrap")
+	check(not advance_shot(bullet,b) and bullet.crossed,"First wrap")
 	bullet.position.x = 1919
-	check(bullet.advance(1.0/60,Lab.SIZE,true,b),"Second crossing expires")
+	check(advance_shot(bullet,b),"Second crossing expires")
 	bullet.free()
 	bullet = Round.new()
 	bullet.launch(1,a)
 	bullet.remaining = 0.01
-	check(bullet.advance(1.0/60,Lab.SIZE,true,b),"Lifetime")
+	check(advance_shot(bullet,b),"Lifetime")
 	bullet.free()
 
 func _physics_process(dt: float) -> bool:
+	if lab == null:
+		return false
 	step += 1
 	var a := lab.ships[0]
 	var b := lab.ships[1]
 	match step:
 		0:
-			lab.set_physics_process(false)
-			lab.restart()
+			game.begin_round()
 			tap(KEY_B)
 			tap(KEY_1)
 			return false
 		181:
-			check(lab.tick == 0 and lab.countdown == 0 and lab.rounds.is_empty(),"Countdown")
+			check(lab.tick == 0 and game.state == Controller.State.PLAYING and lab.rounds.is_empty(),"Countdown")
 			check(a.rotation == 0 and b.cannon.ammo == 2,"Discard countdown input")
 			tap(KEY_V)
 			tap(KEY_2)
@@ -76,8 +99,10 @@ func _physics_process(dt: float) -> bool:
 			tap(KEY_ESCAPE)
 			tap(KEY_B)
 		184:
-			check(lab.tick == 2 and lab.stopped,"Pause freezes tick")
+			check(lab.tick == 2 and game.state == Controller.State.PAUSED,"Pause freezes tick")
 			tap(KEY_ESCAPE)
+			for n in 60:
+				game._physics_process(dt)
 		192:
 			tap(KEY_2)
 		193:
@@ -90,7 +115,7 @@ func _physics_process(dt: float) -> bool:
 			check(lab.rounds.is_empty() and a.cannon.ammo == 2 and b.health.hp == 90,"Reset")
 			projectile_checks()
 			lab.restart()
-			lab.countdown = 0
+			game.state = Controller.State.PLAYING
 			a.position = Vector2(910,540)
 			b.position = Vector2(1010,540)
 			a.health.damage(65,2)
@@ -98,18 +123,18 @@ func _physics_process(dt: float) -> bool:
 			tap(KEY_2)
 			tap(KEY_B)
 		227:
-			check(lab.result == "DRAW" and not a.visible and not b.visible,"Simultaneous KO")
+			check(game.board.history.back().winner == 0 and not a.visible and not b.visible,"Simultaneous KO")
 			check(a.health.last_source == 2 and b.health.last_source == 1,"Ownership")
-			tap(KEY_R)
-			check(a.visible and b.visible and lab.result.is_empty() and lab.countdown == 180,"Rematch")
-			lab.countdown = 0
+			game.begin_round()
+			check(a.visible and b.visible and lab.outcome == null and game.delay == 180,"Rematch")
+			game.state = Controller.State.PLAYING
 			b.protection = 0
 			b.health.damage(65,1)
 			tap(KEY_2)
 		300:
-			check(lab.result == "P1 WINS" and a.health.hp == 90 and b.health.hp == 0,"Winner")
+			check(game.board.history.back().winner == 1 and a.health.hp == 90 and b.health.hp == 0,"Winner")
 			print("Sprint 1 failures: ",failures)
 			quit(0 if failures == 0 else 1)
 			return false
-	lab._physics_process(dt)
+	game._physics_process(dt)
 	return false
