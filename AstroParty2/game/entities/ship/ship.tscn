@@ -1,10 +1,9 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://game/entities/ship/components/health.gd" id="5"]
 [ext_resource type="Script" path="res://game/entities/ship/components/cannon.gd" id="6"]
 
 [ext_resource type="Script" path="res://game/entities/ship/ship.gd" id="1"]
-[ext_resource type="Resource" path="res://data/ships/interceptor.tres" id="2"]
 [ext_resource type="Script" path="res://game/entities/ship/components/movement.gd" id="3"]
 [ext_resource type="Script" path="res://game/entities/ship/components/dash.gd" id="4"]
 
@@ -16,7 +15,6 @@ motion_mode = 1
 collision_layer = 2
 collision_mask = 1
 script = ExtResource("1")
-stats = ExtResource("2")
 
 [node name="Hull" type="CollisionShape2D" parent="."]
 shape = SubResource("hull")

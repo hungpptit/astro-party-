@@ -1,0 +1,11 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/definitions/weapon_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Prism Beam"
+damage = 55
+reach = 1050.0
+warmup = 18
+duration = 12

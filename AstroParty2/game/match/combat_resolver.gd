@@ -9,6 +9,11 @@ func reset(next_generation: int) -> void:
 	seen.clear()
 	deaths.clear()
 
+static func hostile(source: int, target: int, bodies: Dictionary) -> bool:
+	if source == target or not bodies.has(target):
+		return false
+	return not bodies.has(source) or bodies[source].team_id == 0 or bodies[source].team_id != bodies[target].team_id
+
 func resolve(hits: Array, bodies: Dictionary, tick: int) -> void:
 	deaths.clear()
 	var damage := {}
@@ -18,14 +23,14 @@ func resolve(hits: Array, bodies: Dictionary, tick: int) -> void:
 		if hit.generation != generation or hit.tick != tick or seen.has(hit.hit_id):
 			continue
 		var id: int = hit.target
-		if not bodies.has(id) or hit.source == id or hit.amount <= 0:
+		if not hostile(hit.source,id,bodies) or hit.amount <= 0:
 			continue
 		seen[hit.hit_id] = true
 		var body = bodies[id]
 		if body.health.hp <= 0 or body.protection > 0.000001:
 			continue
 		var total: int = damage.get(id,0) + hit.amount
-		if damage.get(id,0) < body.health.hp:
+		if damage.get(id,0) < body.health.hp + body.health.shield:
 			sources[id] = hit.source
 		damage[id] = total
 	for id in damage:

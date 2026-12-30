@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Catalog = preload("res://data/catalog.gd")
+
 const Slot = preload("player_slot.gd")
 var slots: Array[Slot] = []
 var mode_id := &"ffa"
@@ -8,7 +10,7 @@ var match_seed := 1
 var rounds_to_win := 5
 var round_cap := 12
 var round_duration := 90
-var ruleset_version := "0.2"
+var ruleset_version := "0.3"
 var events_enabled := false
 var friendly_fire := false
 
@@ -27,7 +29,7 @@ func validate(pads: Array = Input.get_connected_joypads()) -> String:
 		ids[slot.slot_id] = true
 		if not slot.ready:
 			return "All players must be ready"
-		if slot.ship_id != &"interceptor" or slot.team_id != 0:
+		if not Catalog.SHIPS.has(slot.ship_id) or slot.team_id != 0:
 			return "Invalid FFA loadout"
 		match slot.controller_type:
 			Slot.KEYBOARD:

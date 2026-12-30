@@ -1,0 +1,14 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/definitions/weapon_data.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+title = "Cannon"
+damage = 25
+speed = 850.0
+recoil = 55.0
+duration = 96
+capacity = 2
+refill = 0.7
+recovery = 0.16

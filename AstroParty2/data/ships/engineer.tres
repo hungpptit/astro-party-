@@ -1,0 +1,12 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://data/definitions/ship_stats.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+ship_id = &"engineer"
+hp = 105
+speed = 350.0
+acceleration = 650.0
+turn_degrees = 185.0
+attraction = 115.0

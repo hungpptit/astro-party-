@@ -1,5 +1,7 @@
 extends Control
 
+const Catalog = preload("res://data/catalog.gd")
+var hulls := [0,0,0,0]
 const Controller = preload("res://game/match/match_controller.gd")
 const State = Controller.State
 const Slot = Controller.Slot
@@ -40,6 +42,7 @@ func settings() -> Config:
 			continue
 		var kind: int = [Slot.KEYBOARD,Slot.BOT,Slot.EMPTY,Slot.PAD][choices[i]]
 		var slot := Slot.new(i+1,kind,pads[i])
+		slot.ship_id = Catalog.SHIPS.keys()[hulls[i]]
 		slot.ready = ready_slots[i]
 		cfg.slots.append(slot)
 	return cfg
@@ -58,6 +61,13 @@ func cycle(i: int) -> void:
 
 func toggle(i: int) -> void:
 	ready_slots[i] = not ready_slots[i]
+	warning = ""
+	refresh()
+
+func change_hull(i: int) -> void:
+	hulls[i] = (hulls[i]+1) % Catalog.SHIPS.size()
+	if choices[i] != 1:
+		ready_slots[i] = false
 	warning = ""
 	refresh()
 
@@ -132,9 +142,13 @@ func refresh() -> void:
 		for i in 4:
 			var x := 137 + 426*i
 			var mode: String = NAMES[choices[i]] if choices[i] != 3 else "PAD %d" % pads[i]
-			button(mode+"    ›",Rect2(x,543,368,68),cycle.bind(i),COLORS[i])
+			button(mode+"    ›",Rect2(x,533,368,64),cycle.bind(i),COLORS[i])
 			if choices[i] in [0,3]:
-				button("READY" if ready_slots[i] else "CLICK TO READY",Rect2(x,635,368,62),toggle.bind(i),COLORS[i],ready_slots[i])
+				button("READY" if ready_slots[i] else "CLICK TO READY",Rect2(x,617,368,62),toggle.bind(i),COLORS[i],ready_slots[i])
+		for i in 4:
+			if choices[i] != 2:
+				var id: StringName = Catalog.SHIPS.keys()[hulls[i]]
+				button(String(id).capitalize()+"    ›",Rect2(137+426*i,450,368,58),change_hull.bind(i),COLORS[i])
 		button("ARENA    /    "+("WRAP" if wrap_map else "WALL"),Rect2(112,810,412,84),switch_map)
 		button("START MATCH    ›",Rect2(1142,810,666,84),launch,CYAN,true)
 		button("EXIT",Rect2(1620,82,188,60),ask.bind("Exit game"))
@@ -209,19 +223,24 @@ func lobby_art() -> void:
 		var c: Color = DIM if choices[i] == 2 else COLORS[i]
 		panel(Rect2(x,282,418,450))
 		draw_rect(Rect2(x,282,418,5),c)
-		line_at(x,349,418,"P%d" % (i+1),38,c)
-		var center := Vector2(x+209,420)
+		line_at(x+18,348,84,"P%d" % (i+1),35,c)
+		var center := Vector2(x+209,368)
 		draw_arc(center,55,0,TAU,48,Color(c,0.25),2,true)
 		if choices[i] == 2:
 			line_at(x,436,418,"+",48,c)
 		else:
-			draw_colored_polygon(PackedVector2Array([center+Vector2(44,0),center+Vector2(-32,28),center+Vector2(-20,0),center+Vector2(-32,-28)]),c)
+			draw_set_transform(center,0)
+			draw_colored_polygon(Catalog.hull(Catalog.SHIPS.keys()[hulls[i]]),c)
+			draw_set_transform(Vector2.ZERO)
 			draw_circle(center,7,INK)
 		var hint: String = [KEYS[i],"AUTO PILOT","OPEN SLOT","LB   /   A"][choices[i]]
-		line_at(x,515,418,hint,23,WHITE)
+		line_at(x,719,418,hint,21,WHITE)
+		if choices[i] != 2:
+			var stats = Catalog.SHIPS.values()[hulls[i]]
+			line_at(x+296,346,118,"%d HP" % stats.hp,21,c)
 		if choices[i] in [1,2]:
-			line_at(x,676,418,"READY" if choices[i]==1 else "CLICK EMPTY TO JOIN",22,c)
-	line_at(535,861,599,"2 – 4 SLOTS    /    INTERCEPTOR",23,DIM)
+			line_at(x,659,418,"READY" if choices[i]==1 else "CLICK EMPTY TO JOIN",22,c)
+	line_at(535,861,599,"2 – 4 SLOTS    /    4 SHIPS",23,DIM)
 	line_at(100,976,1720,"Hold turn to steer     •     Double-tap to dash     •     Tap fire to shoot" if warning.is_empty() else warning,27,DIM if warning.is_empty() else COLORS[1])
 
 func _draw() -> void:
@@ -264,6 +283,16 @@ func draw_match() -> void:
 			var cd := "READY" if ship.dash.cooldown == 0 else "%.1fs" % ship.dash.cooldown
 			text = "AMMO  %d / 2       DASH  %s" % [ship.cannon.ammo,cd]
 		line_at(x,98,390,text,21)
+		var status := PackedStringArray()
+		if ship.health.shield > 0:
+			status.append("SHIELD %d" % ship.health.shield)
+		if ship.power != &"":
+			status.append(Catalog.POWERS[ship.power].title)
+		if ship.flip_ticks > 0:
+			status.append("FLIP %.1f" % (ship.flip_ticks/60.0))
+		if not status.is_empty():
+			panel(Rect2(x,118,390,36),INK)
+			line_at(x,144,390,"  |  ".join(status),18,CYAN)
 	line_at(0,1047,1920,"ESC    PAUSE       /       "+("WRAP" if world.wraps else "WALL")+"      /      FIRST TO 5",22,DIM)
 	if game.state in [State.COUNTDOWN,State.RESUMING]:
 		line_at(0,534,1920,"READY" if game.state==State.RESUMING else str(ceili(game.delay/60.0)),82,CYAN)

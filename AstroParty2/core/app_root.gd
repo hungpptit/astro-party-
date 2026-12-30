@@ -33,7 +33,7 @@ func _ready() -> void:
 		action_status = "MISSING: %s" % ", ".join(missing_actions)
 
 	status_label.text = (
-		"AstroParty2 — FFA 0.2.0\n"
+		"AstroParty2 — FFA 0.3.0\n"
 		+ "Viewport: %dx%d | Physics: %d Hz | Renderer: %s\n"
 		+ "InputMap: %s"
 	) % [

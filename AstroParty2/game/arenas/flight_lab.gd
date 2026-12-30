@@ -1,5 +1,10 @@
 extends Node2D
 
+const Catalog = preload("res://data/catalog.gd")
+const Abilities = preload("res://game/entities/weapons/abilities.gd")
+const Pickups = preload("res://game/entities/pickups/pickups.gd")
+var abilities := Abilities.new()
+var pickups := Pickups.new()
 const Config = preload("res://core/contracts/match_config.gd")
 const Slot = Config.Slot
 const Bot = preload("res://game/ai/basic_bot.gd")
@@ -45,6 +50,8 @@ func _ready() -> void:
 		edge.shape = plane
 		walls.add_child(edge)
 	add_child(walls)
+	add_child(pickups)
+	add_child(abilities)
 	for slot in config.slots:
 		var color: Color = COLORS[slot.slot_id-1]
 		var trail := Line2D.new()
@@ -58,6 +65,8 @@ func _ready() -> void:
 		add_child(line)
 		vectors.append(line)
 		var ship: Ship = Hull.instantiate()
+		ship.stats = Catalog.SHIPS[slot.ship_id]
+		ship.team_id = slot.team_id
 		ship.accent = color
 		add_child(ship)
 		ships.append(ship)
@@ -90,6 +99,8 @@ func restart(generation := 1, index := 1) -> void:
 	outcome = null
 	resolver.reset(generation)
 	round_seed = hash([config.match_seed,index,config.ruleset_version])
+	abilities.reset(bodies,wraps,generation)
+	pickups.reset(round_seed,wraps)
 	for i in ships.size():
 		pilots[i].reset()
 		if pilots[i] is Bot:
@@ -121,7 +132,7 @@ func snapshot() -> Array:
 		var s := ships[i]
 		players.append({"id":pilots[i].slot,"pos":s.position,"velocity":s.velocity,
 			"angle":s.rotation,"hp":s.health.hp,"max_hp":s.stats.hp,"ammo":s.cannon.ammo,
-			"dash":s.dash.cooldown,"alive":s.health.hp > 0})
+			"power":s.power,"flip":s.flip_ticks,"shield":s.health.shield,"dash":s.dash.cooldown,"alive":s.health.hp > 0})
 	return players
 
 func advance(dt: float) -> void:
@@ -148,7 +159,11 @@ func advance(dt: float) -> void:
 			continue
 		var cmd: Pilot.Command = commands[i]
 		ship.simulate(cmd,dt,SIZE,wraps)
-		if ship.cannon.step(dt,cmd.fire_pressed):
+		var use_power := cmd.fire_pressed and ship.power != &""
+		var fired := ship.cannon.step(dt,cmd.fire_pressed and not use_power)
+		if use_power:
+			abilities.activate(cmd.slot_id,tick)
+		elif fired:
 			ship.protection = 0
 			var bullet := Round.new()
 			serial += 1
@@ -175,11 +190,19 @@ func advance(dt: float) -> void:
 		if bullet.sweep(dt,SIZE,wraps,bodies,tick,hits):
 			rounds.remove_at(j)
 			bullet.free()
+	abilities.advance(tick,hits)
 	resolver.resolve(hits,bodies,tick)
+	abilities.cleanup()
 	update_markers()
 	outcome = FFA.evaluate(snapshot(), tick >= config.round_duration*60)
 	if outcome != null:
 		clear_rounds()
+		abilities.reset(bodies,wraps,resolver.generation)
+		pickups.reset(round_seed,wraps)
+		for ship in ships:
+			ship.clear_effects()
+	else:
+		pickups.advance(tick,bodies)
 
 func update_markers() -> void:
 	for i in ships.size():

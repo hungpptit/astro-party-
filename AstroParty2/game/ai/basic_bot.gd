@@ -33,6 +33,11 @@ func sample(tick: int, me: Dictionary, players: Array, size: Vector2, wraps: boo
 		var error := absf(angle_difference(me.angle, aim.angle() + rng.randf_range(-0.06,0.06)))
 		turning = error > 0.32
 		cmd.fire_pressed = error < 0.36 and distance < 1050
+		match me.power:
+			&"mine", &"blades":
+				cmd.fire_pressed = distance < 460
+			&"flip":
+				cmd.fire_pressed = distance <= 320
 		cmd.dash_requested = not turning and distance > 750
 	cmd.turn_held = turning
 	return cmd
