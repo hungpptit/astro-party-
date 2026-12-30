@@ -142,7 +142,7 @@ func beam_checks() -> void:
 	b.position = Vector2(710,250)
 	activate(1,&"beam")
 	pulse(18)
-	check(b.health.hp == 130 and w.abilities.effects[0].end.x < 601,"Ray stops at wall")
+	check(b.health.hp == 130 and w.abilities.effects[0].segments[0][1].x < 601,"Ray stops at wall")
 
 func blade_checks() -> void:
 	fresh()
@@ -243,6 +243,83 @@ func factions() -> void:
 			check(c.health.hp < 80 or c.flip_ticks>0,"Enemy affected "+kind)
 		check(a.health.hp == 90 and b.health.hp == 130 and a.flip_ticks==0 and b.flip_ticks==0,"Friendly filter "+kind)
 
+func seam_checks() -> void:
+	var a := w.ships[0]
+	var b := w.ships[1]
+	for pair in [
+		[Vector2(1850,500),Vector2(50,500),0.0],
+		[Vector2(50,500),Vector2(1850,500),PI],
+		[Vector2(300,1050),Vector2(300,55),PI/2],
+		[Vector2(300,10),Vector2(300,1030),-PI/2],
+		[Vector2(1870,1030),Vector2(60,60),PI/4],
+		[Vector2(1800,1040),Vector2(60,140),PI/4],
+		[Vector2(0,500),Vector2(1850,500),PI],
+		[Vector2(0,0),Vector2(1850,0),PI]]:
+		fresh()
+		a.position = pair[0]
+		a.rotation = pair[2]
+		b.position = pair[1]
+		activate(1,&"beam")
+		var length := 0.0
+		for segment in w.abilities.effects[0].segments:
+			length += segment[0].distance_to(segment[1])
+		check(absf(length-1050) < 0.01,"Preserve beam length after wrap")
+		pulse(17)
+		check(b.health.hp == 130,"No early seam hit")
+		pulse(18)
+		check(b.health.hp == 75,"Wrap beam from %s" % a.position)
+	fresh()
+	a.position = Vector2(1850,250)
+	b.position = Vector2(700,250)
+	w.ships[2].position = Vector2(100,250)
+	activate(1,&"beam")
+	pulse(18)
+	check(w.ships[2].health.hp == 25 and b.health.hp == 130,"Wall after seam")
+	fresh()
+	a.position = Vector2(1850,500)
+	b.position = Vector2(50,500)
+	w.ships[2].position = Vector2(1100,500)
+	w.ships[3].position = Vector2(1915,500)
+	activate(1,&"beam")
+	pulse(18)
+	check(w.ships[2].health.hp == 80 and w.ships[3].health.hp == 50,"Range and seam dedup")
+	fresh()
+	w.abilities.wraps = false
+	a.position = Vector2(1850,500)
+	b.position = Vector2(50,500)
+	activate(1,&"beam")
+	pulse(18)
+	check(b.health.hp == 130,"Closed arena no wrap")
+	fresh()
+	b.position = a.position + Vector2(70,0)
+	activate(1,&"blades")
+	pulse(0)
+	pulse(12)
+	var angle: float = w.abilities.effects[0].angle
+	activate(1,&"blades",13)
+	pulse(13)
+	check(is_equal_approx(w.abilities.effects[0].angle,angle+TAU/60),"Continuous orbit on refresh")
+	check(w.abilities.effects[0].next[2] == 42,"Cooldown survives refresh")
+
+func bot_checks() -> void:
+	fresh()
+	var bot := World.Bot.new(1)
+	var players := w.snapshot().slice(0,2)
+	var me: Dictionary = players[0]
+	me.power = &"beam"
+	players[1].pos = me.pos + Vector2(650,160)
+	check(not bot.sample(1,me,players,World.SIZE,false).fire_pressed,"Beam off axis")
+	players[1].pos = me.pos + Vector2(650,0)
+	check(bot.sample(12,me,players,World.SIZE,false).fire_pressed,"Beam aligned")
+	me.power = &"mine"
+	players[1].pos = me.pos + Vector2(440,0)
+	check(not bot.sample(23,me,players,World.SIZE,false).fire_pressed,"Mine too far")
+	players[1].pos = me.pos + Vector2(200,0)
+	players[1].velocity = Vector2(-300,0)
+	check(bot.sample(34,me,players,World.SIZE,false).fire_pressed,"Mine intercept")
+	players[1].velocity = Vector2(300,0)
+	check(not bot.sample(45,me,players,World.SIZE,false).fire_pressed,"Mine retreat")
+
 func round_cleanup() -> void:
 	fresh()
 	var a := w.ships[0]
@@ -281,6 +358,8 @@ func _physics_process(_dt: float) -> bool:
 	mine_checks()
 	flip_checks()
 	factions()
+	seam_checks()
+	bot_checks()
 	round_cleanup()
 	print("Phase 3 checks=",count," failures=",errors)
 	quit(1 if errors else 0)

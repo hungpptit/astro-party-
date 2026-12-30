@@ -48,6 +48,25 @@ func shot(id: String) -> void:
 		var img := root.get_texture().get_image()
 		check(img.save_png(output+"-"+id+".png") == OK,"Save frame")
 
+func status_fade() -> void:
+	var ship := ui.game.world.ships[1]
+	var old := ship.position
+	# Probe the left padding of Titan's shield row against a bright background.
+	var backing := ColorRect.new()
+	backing.color = Color.WHITE
+	backing.position = Vector2(430,120)
+	backing.size = Vector2(40,30)
+	ui.game.add_child(backing)
+	for occupied in [false,true]:
+		ship.position = Vector2(530,174) if occupied else old
+		await RenderingServer.frame_post_draw
+		var img := root.get_texture().get_image()
+		var scale_factor := minf(img.get_width()/1920.0,img.get_height()/1080.0)
+		var p := Vector2(img.get_size())/2 + (Vector2(440,132)-Vector2(960,540))*scale_factor
+		check((img.get_pixelv(Vector2i(p)).r > 0.45) == occupied,"HUD status fade")
+	ship.position = old
+	backing.free()
+
 func run(main: Node) -> void:
 	ui = main.get_child(-1)
 	var game := ui.game
@@ -86,6 +105,7 @@ func run(main: Node) -> void:
 		quit(1)
 		return
 	await shot("countdown")
+	await status_fade()
 	for i in 180:
 		game._physics_process(1.0/60)
 	key(KEY_2)

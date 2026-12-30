@@ -8,7 +8,7 @@ Phiên bản tái thiết kế trên **Godot 4.3-stable (Standard GDScript)** t�
 - **Độ phân giải logic:** `1920 × 1080` (`canvas_items`, aspect `keep`)
 - **Physics Tick:** `60 Hz`
 
-## Phase 3 — Combat 0.3.0
+## Phase 3 — Combat 0.3.1
 
 1. Mở `project.godot` trong Godot 4.3 Standard và nhấn **F5**. Với bản xuất Windows, giải nén rồi chạy `AstroParty2.exe` cạnh `AstroParty2.pck`.
 2. Mặc định P1 đấu một bot. Nhấn **Enter** để bắt đầu hoặc bấm nút loại điều khiển từng ô để chuyển giữa bàn phím, bot, trống và tay cầm đã kết nối. Bấm tên tàu để đổi lớp. Bấm **Click to ready** cho từng người. Cần 2–4 ô hợp lệ. Nút **Arena** chuyển sân xuyên biên / tường kín.
@@ -33,7 +33,7 @@ Vật phẩm xuất hiện mỗi 7 giây, tối đa hai vật phẩm trên sân 
 
 | Ký hiệu | Kỹ năng | Tác dụng |
 |---|---|---|
-| B | Prism Beam | Báo trước 0,3 giây, bắn xuyên các tàu trong 1050 px, 55 sát thương mỗi tàu. Tường chặn tia. |
+| B | Prism Beam | Báo trước 0,3 giây. Tia đi tiếp qua mép sân Wrap, tổng tầm 1050 px. Tường chặn tia. Mỗi tàu trúng nhận 55 sát thương một lần. |
 | O | Orbit Blades | Ba lưỡi dao quay 4 giây, 20 sát thương khi chạm, cách ít nhất 0,7 giây trên mỗi mục tiêu. |
 | M | Pulse Mine | Sẵn sàng sau 0,6 giây. Phát hiện trong 85 px, nổ 145 px, 60 sát thương, tồn tại tối đa 7 giây. |
 | F | Polarity Flip | Đảo chiều xoay kẻ địch trong 320 px trong 3 giây. Trúng lại làm mới thời gian. |

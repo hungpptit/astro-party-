@@ -1,4 +1,17 @@
-# Phase 3 • Combat 0.3.0
+# Phase 3 • Combat 0.3.1
+
+## Bản sửa 0.3.1
+
+Trên 0.3.0, các ca bổ sung tái hiện 12 lỗi kiểm tra gameplay và một lỗi hiển thị. Các con số này đếm tình huống thử, thuộc bốn nhóm sau.
+
+- Prism Beam dùng chung các đoạn tia cho cảnh báo, hiển thị và tính sát thương. GDD chưa quy định riêng cách tia đi qua mép, nên bản này cho tia đi tiếp trên sân Wrap với tổng tầm 1050 px. Kiểm tra bốn hướng, góc, điểm xuất phát sát mép, vật cản sau mép và giới hạn tầm.
+- Orbit Blades gia hạn thời gian tồn tại nhưng giữ góc và thời điểm được phép gây sát thương tiếp theo cho từng tàu.
+- Ô trạng thái và HUD chính kiểm tra vùng che tàu riêng. Đo độ sáng điểm ảnh của hàng khiên trên nền trắng khi có và không có tàu ở gần.
+- Bot ước tính vị trí đối thủ khi tia phát hoặc mìn sẵn sàng theo vận tốc hiện tại. Vẫn có thể đoán sai khi mục tiêu đổi hướng hoặc dash.
+
+Godot 4.3 chạy đủ 145 kiểm tra Phase 3, 312 kiểm tra Phase 2, smoke, Sprint 1, chuyển động, tái đấu và giao diện ở ba độ phân giải. Không có lỗi. Bài tải 1080p đạt 120 FPS, p95 10,493 ms. Sau 20 lần tái đấu, chênh 0 object và 144 byte bộ nhớ tĩnh.
+
+## Mốc 0.3.0
 
 Kiểm thử trên Windows với Godot 4.3 stable, GL Compatibility và RTX 3050 Laptop. Từ thư mục gốc chạy `./AstroParty2/tools/check_phase_two.ps1 -Godot 'D:\Godot_4.3\Godot_v4.3-stable_win64_console.exe' -Graphics -Exclusive`. Script kiểm cả lỗi GDScript và dòng kết thúc, tránh nhầm mã thoát 0 khi test bị ngắt.
 

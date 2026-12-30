@@ -269,11 +269,7 @@ func draw_match() -> void:
 		var x: int = [25,425,1105,1505][i] if world.ships.size() == 4 else [25,1505,425][i]
 		var c: Color = COLORS[id-1]
 		var area := Rect2(x,16,390,101)
-		var occupied := false
-		for other in world.ships:
-			if other.visible and area.grow(48).has_point(other.position):
-				occupied = true
-		panel(area,Color(INK,0.24 if occupied else 0.88))
+		panel(area,hud_fill(area,world.ships,0.88))
 		var tag := "BOT" if slot.controller_type == Slot.BOT else "PILOT"
 		line_at(x+14,50,360,"P%d   %s     %d HP       %d / 5" % [id,tag,ship.health.hp,board.scores[id]],23,c)
 		draw_rect(Rect2(x+20,61,350,5),Color("293b57"))
@@ -291,7 +287,8 @@ func draw_match() -> void:
 		if ship.flip_ticks > 0:
 			status.append("FLIP %.1f" % (ship.flip_ticks/60.0))
 		if not status.is_empty():
-			panel(Rect2(x,118,390,36),INK)
+			var status_area := Rect2(x,118,390,36)
+			panel(status_area,hud_fill(status_area,world.ships,1.0))
 			line_at(x,144,390,"  |  ".join(status),18,CYAN)
 	line_at(0,1047,1920,"ESC    PAUSE       /       "+("WRAP" if world.wraps else "WALL")+"      /      FIRST TO 5",22,DIM)
 	if game.state in [State.COUNTDOWN,State.RESUMING]:
@@ -314,3 +311,10 @@ func draw_match() -> void:
 			line_at(0,778,1920,("Final scores" if board.finished else "Next round")+" in %d" % ceili(game.delay/60.0),25,DIM)
 		elif not warning.is_empty():
 			line_at(0,904,1920,warning,24,COLORS[1])
+
+func hud_fill(area: Rect2, ships: Array, normal_alpha: float) -> Color:
+	var bounds := area.grow(48)
+	for ship in ships:
+		if ship.visible and bounds.has_point(ship.position):
+			return Color(INK,0.24)
+	return Color(INK,normal_alpha)

@@ -23,6 +23,42 @@ func offset(origin: Vector2, point: Vector2) -> Vector2:
 	var delta := point-origin
 	return (delta+SIZE/2).posmodv(SIZE)-SIZE/2 if wraps else delta
 
+func beam_path(origin: Vector2, direction: Vector2) -> Array[PackedVector2Array]:
+	var segments: Array[PackedVector2Array] = []
+	var remaining: float = Catalog.POWERS.beam.reach
+	var space := get_world_2d().direct_space_state
+	# Avoid crossing the wrong edge from floating point sin(PI) at y=0.
+	for axis in 2:
+		if is_zero_approx(direction[axis]):
+			direction[axis] = 0.0
+	if direction == Vector2.ZERO:
+		return segments
+	direction = direction.normalized()
+	while remaining > 0.0001:
+		var edge := Vector2(INF,INF)
+		for axis in 2:
+			if direction[axis] > 0:
+				edge[axis] = (SIZE[axis]-origin[axis])/direction[axis]
+			elif direction[axis] < 0:
+				edge[axis] = -origin[axis]/direction[axis]
+		var distance := minf(remaining,minf(edge.x,edge.y))
+		var endpoint := (origin+direction*distance).clamp(Vector2.ZERO,SIZE)
+		if distance > 0:
+			var query := PhysicsRayQueryParameters2D.create(origin,endpoint,1)
+			var collision := space.intersect_ray(query)
+			segments.append(PackedVector2Array([origin,collision.get("position",endpoint)]))
+			if not collision.is_empty():
+				break
+		if not wraps or remaining <= distance:
+			break
+		remaining -= distance
+		origin = endpoint
+		# A corner crosses both edges in one step, including a start on the seam.
+		for axis in 2:
+			if edge[axis] <= distance+0.0001:
+				origin[axis] = 0.0 if direction[axis] > 0 else SIZE[axis]
+	return segments
+
 func activate(id: int, tick: int) -> void:
 	var ship = bodies[id]
 	var kind: StringName = ship.power
@@ -38,13 +74,10 @@ func activate(id: int, tick: int) -> void:
 			if active.kind == kind and active.source == id:
 				active.start = tick
 				return
-	var e := {"kind":kind,"source":id,"start":tick,"pos":origin,"ray":ray,
-		"end":origin,"angle":ship.rotation,"next":{},"armed":false,"fired":false}
+	var e := {"kind":kind,"source":id,"start":tick,"pos":origin,"orbit_start":tick,
+		"angle":ship.rotation,"next":{},"armed":false,"fired":false}
 	if kind == &"beam":
-		var endpoint := origin + ray * float(Catalog.POWERS.beam.reach)
-		var query := PhysicsRayQueryParameters2D.create(origin,endpoint,1)
-		var collision := get_world_2d().direct_space_state.intersect_ray(query)
-		e.end = collision.get("position",endpoint)
+		e.segments = beam_path(origin,ray)
 	effects.append(e)
 
 func valid(e: Dictionary,id: int) -> bool:
@@ -74,16 +107,18 @@ func advance(tick: int,hits: Array) -> void:
 						if not valid(e,id):
 							continue
 						var p: Vector2 = bodies[id].position
-						var near := Geometry2D.get_closest_point_to_segment(p,e.pos,e.end)
-						if p.distance_to(near) <= bodies[id].radius+5:
-							hit(e,id,tick,hits)
+						for segment in e.segments:
+							var near := Geometry2D.get_closest_point_to_segment(p,segment[0],segment[1])
+							if p.distance_to(near) <= bodies[id].radius+5:
+								hit(e,id,tick,hits)
+								break
 			&"blades":
 				var owner_ship = bodies[e.source]
 				if age >= data.duration or owner_ship.health.hp <= 0:
 					effects.remove_at(i)
 					continue
 				e.pos = owner_ship.position
-				e.angle = age*TAU/60.0
+				e.angle = (tick-e.orbit_start)*TAU/60.0
 				for id in bodies:
 					if not valid(e,id) or tick < e.next.get(id,0):
 						continue
@@ -139,11 +174,12 @@ func _draw() -> void:
 		var data = Catalog.POWERS[e.kind]
 		match e.kind:
 			&"beam":
-				if not e.fired:
-					draw_dashed_line(e.pos,e.end,color,3,16)
-				else:
-					draw_line(e.pos,e.end,color,12,true)
-					draw_line(e.pos,e.end,Color.WHITE,5,true)
+				for segment in e.segments:
+					if not e.fired:
+						draw_dashed_line(segment[0],segment[1],color,3,16)
+					else:
+						draw_line(segment[0],segment[1],color,12,true)
+						draw_line(segment[0],segment[1],Color.WHITE,5,true)
 			&"blades":
 				draw_arc(e.pos,data.reach,0,TAU,48,Color(color,0.35),2,true)
 				for i in 3:
