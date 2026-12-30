@@ -272,8 +272,8 @@ Asset manifest cột: asset_id,path,type,author,source,license,attribution,dimen
 
 | Phase / ID | Công việc và dependency | Deliverable / acceptance (Definition of Done) | Ước lượng |
 |---|---|---|---|
-| 0 — FOUNDATION *(Verified headless; chờ user chạy F5 & cài Export Templates nếu export `.exe`)* | tạo Godot project, version, renderer, input map, thư mục, gitignore; baseline migration table, assets license; smoke test | F5 mở scene test; export Windows hello chạy; README cách run; không commit cache | 1 tuần |
-| 1 — CORE MOVEMENT | P0; 1 ship placeholder, Movement, arena wrap/wall, fixed dt, input provider, dash, camera/HUD debug | di chuyển/rotate/dash bằng 2 nút; cùng tốc độ tại 30/60/120 render FPS (sai số mục tiêu <5%); wrap đúng; không dash khi cooldown | 1–2 tuần |
+| 0 — FOUNDATION *(Đã kiểm thử headless, scene đồ họa và Windows x64)* | tạo Godot project, version, renderer, input map, thư mục, gitignore; baseline migration table, assets license; smoke test | F5 mở scene test; export Windows hello chạy; README cách run; không commit cache | 1 tuần |
+| 1 — CORE MOVEMENT (đã kiểm thử) | P0; 1 ship placeholder, Movement, arena wrap/wall, fixed dt, input provider, dash, camera/HUD debug | di chuyển/rotate/dash bằng 2 nút; cùng tốc độ tại 30/60/120 render FPS (sai số mục tiêu <5%); wrap đúng; không dash khi cooldown | 1–2 tuần |
 | 2 — VERTICAL SLICE | P1; 4 slot, bot đơn giản, health, đạn/recoil/ammo, basic lobby, FFA rule, round score/result, pause/reset | 2–4 slot valid, 1 người+bot; first-to-5 hoàn chỉnh; simultaneous kill hòa; kill event một lần; 20 rematch không entity/timer sót | 2 tuần |
 | 3 — COMBAT | P2; WeaponData, pickups, 4 powerups, shield/status, resolver, damage ownership, VFX placeholder, 4 ShipStats | 4 tàu chọn được, 4 skill đúng thông số, test ammo, ID hit, faction, reverse expiry, mine/blade cleanup | 2 tuần |
 | 4 — ARENA & EVENTS | P3; 3 map nguyên bản, map compatibility, safe spawn, 6 events, seeded RNG, hazard warning | 3 map pass, seed lặp lịch chọn trong cùng version, không trùng event ngay, spawn an toàn, event reset và caps | 2 tuần |
@@ -290,9 +290,9 @@ Mỗi ticket phải có PR nhỏ, scenario test và cập nhật docs nếu đ�
 - [x] **FND-01** pin Godot stable version (`4.3-stable` tại `D:\Godot_4.3\`, `GL Compatibility` trong `AstroParty2/project.godot` & `AstroParty2/README.md`);
 - [x] **FND-02** git + project folders (nhánh `v2.0`, `.gitignore`, `.gitattributes`, cấu trúc `AstroParty2/` & `docs/`);
 - [x] **FND-03** 1920×1080 stretch (`canvas_items`/`keep`) + Input Map (`p1..p4` + `pause`) trong `AstroParty2/project.godot`;
-- [~] **FND-04** export smoke (`AstroParty2/core/app_root.tscn` & `tests/run_tests.gd` đã pass headless trên Godot `4.3-stable`; còn test mở cửa sổ `F5` và export `.exe` sau khi tải Export Templates);
+- [x] **FND-04** export smoke (`AstroParty2/core/app_root.tscn` & `tests/run_tests.gd` đã pass headless trên Godot `4.3-stable`; đã chạy scene bằng CLI và bản Windows x64, thiếu rcedit khi gắn metadata);
 - [x] **FND-05** license manifest (`AstroParty2/LICENSE`, `AstroParty2/docs/asset_manifest.csv`, `AstroParty2/docs/migration_baseline.md`).
-- MOV-01 Ship scene & stats; MOV-02 acceleration/drag/rotate; MOV-03 wrap/wall; MOV-04 InputCommand and double tap; MOV-05 Dash + cooldown; MOV-06 render FPS test.
+- [x] MOV-01 Ship scene & stats; MOV-02 acceleration/drag/rotate; MOV-03 wrap/wall; MOV-04 InputCommand and double tap; MOV-05 Dash + cooldown; MOV-06 render FPS test.
 - MAT-01 MatchConfig/PlayerSlot validation; MAT-02 human provider and minimal bot; MAT-03 projectile + health; MAT-04 combat resolver batch; MAT-05 lifecycle state machine; MAT-06 FFA rule, score idempotence; MAT-07 world generation reset; MAT-08 pause/resume/restart; MAT-09 basic HUD & result; MAT-10 lobby.
 - WPN-01 WeaponData; WPN-02 ammo/refill/recoil; WPN-03 pickup spawn/arbitration; WPN-04 beam ray/telegraph; WPN-05 orbit hit cooldown; WPN-06 mine fuse/radius; WPN-07 flip/status expiry; WPN-08 4 ship data, shield; WPN-09 ownership/faction and hit regression.
 - MAP-01 Arena contract; MAP-02 3 arena scenes; MAP-03 safe spawn and distances; EVT-01 event schedule; EVT-02 debris; EVT-03 portals; EVT-04 flux; EVT-05 supply; EVT-06 overcharge; EVT-07 pressure; EVT-08 cleanup/caps and warning.
@@ -356,7 +356,14 @@ Không chạy command trên bản cũ; đây là lệnh thiết kế khi Godot p
 | License asset | source manifest, original assets, không dùng nội dung không rõ quyền |
 | Multiplayer tương lai | chỉ chuẩn hóa command/tick/ID; không giả định sync deterministic; nghiên cứu server-authoritative, latency, prediction/reconciliation ở dự án online riêng |
 
-## 11. Sprint đầu tiên — việc làm ngay
+## 11. Sprint đầu tiên — sân thử hai người
+
+- [x] MOV-01 đến MOV-06. Chạy `tests/movement.gd` với 30, 60 và 120 FPS, sai lệch dưới 5%.
+- [x] Hai Interceptor, khóa lệnh 3 giây, bắn, HP, hòa khi hạ nhau cùng tick và reset. Kiểm tra bằng `tests/sprint_one.gd` với phím mô phỏng.
+- [x] Chạy bản Windows x64 và ghi video thử 21 giây ở 30 FPS trong build cục bộ.
+- [ ] Đánh giá cảm giác lái với hai người trên bàn phím thật, so với bản Python trước khi điều chỉnh gia tốc hoặc tốc độ xoay. Chưa bắt đầu Phase 2.
+
+Checklist gốc
 1. Tạo project Godot 4.x stable local, ghi exact version và mẫu export Windows. Giữ repo cũ bất biến.
 2. Tạo README, .gitignore, project.godot, res://core/app_root.tscn, scene sandbox arena, Ship.tscn.
 3. Tạo ShipStats Resource mặc định và InputCommand; Input Map P1/P2; nhập phím theo logic GDD.
