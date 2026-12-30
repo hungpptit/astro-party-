@@ -13,6 +13,9 @@ const REQUIRED_ACTIONS: Array[StringName] = [
 
 
 func _ready() -> void:
+	add_child(preload("res://game/arenas/flight_lab.gd").new())
+	$SmokeUI.visible = false
+	$SmokeUI/MarginContainer.position.y = 130
 	var missing_actions: Array[String] = []
 	for action_name: StringName in REQUIRED_ACTIONS:
 		if not InputMap.has_action(action_name):
@@ -37,7 +40,14 @@ func _ready() -> void:
 	]
 
 
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F3:
+		$SmokeUI.visible = not $SmokeUI.visible
+
+
 func _process(_delta: float) -> void:
+	if not $SmokeUI.visible:
+		return
 	var pressed_actions: Array[String] = []
 	for action_name: StringName in REQUIRED_ACTIONS:
 		if Input.is_action_pressed(action_name):
