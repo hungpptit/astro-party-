@@ -20,6 +20,7 @@ func prepare(app: Node) -> void:
 	ui = app.get_child(-1)
 	ui.choices = [1,1,1,1]
 	ui.ready_slots = [true,true,true,true]
+	ui.hulls = [0,1,2,3]
 	ui.launch()
 	ui.game.set_physics_process(false)
 	ui.game.state = Screen.State.PLAYING
@@ -34,6 +35,9 @@ func _physics_process(dt: float) -> bool:
 	# Force maximum firing pressure while still respecting real weapon cooldowns.
 	for i in 4:
 		var ship := world.ships[i]
+		if world.tick % 48 == 0:
+			ship.power = Screen.Catalog.POWERS.keys()[i]
+			world.abilities.activate(i+1,world.tick+1)
 		ship.protection = 0
 		ship.health.hp = ship.stats.hp
 		world.pilots[i].next_think = 0

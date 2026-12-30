@@ -23,6 +23,7 @@ Invoke-GodotTest "run_tests" "Foundation smoke checks passed" $fixed
 Invoke-GodotTest "sprint_one" "Sprint 1 failures: 0" $fixed
 Invoke-GodotTest "phase_two" "Phase 2 checks=[1-9][0-9]* failures=0" $fixed
 Invoke-GodotTest "phase_two_soak" "Soak failures=0" $fixed
+Invoke-GodotTest "phase_three" "Phase 3 checks=[1-9][0-9]* failures=0" $fixed
 if ($Graphics) {
     Invoke-GodotTest "movement" "Movement failures: 0" @("--resolution","960x540")
     foreach ($size in @("1280x720","1680x720")) {

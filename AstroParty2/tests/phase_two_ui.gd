@@ -69,6 +69,17 @@ func run(main: Node) -> void:
 	await process_frame
 	ui.cycle(3)
 	ui.toggle(3)
+	await process_frame
+	# The first 7 controls configure the four slots (P2 is a bot).
+	for i in range(1,4):
+		for n in i:
+			click(ui.buttons[7+i])
+			await process_frame
+		if i != 1:
+			ui.toggle(i)
+			await process_frame
+	check(ui.hulls == [0,1,2,3],"All hull selectors")
+	await shot("ships")
 	ui.launch()
 	check(game.world != null and game.world.ships.size() == 4,"Four slots")
 	if game.world == null:
@@ -84,6 +95,19 @@ func run(main: Node) -> void:
 	for i in [0,2,3]:
 		check(game.world.ships[i].cannon.ammo == 1,"Mixed human profiles")
 	await shot("play")
+	for i in 4:
+		var ship := game.world.ships[i]
+		check(ship.stats.ship_id == Screen.Catalog.SHIPS.keys()[i],"Ship selection applied")
+		ship.power = Screen.Catalog.POWERS.keys()[i]
+	ship_fixture(game.world)
+	await shot("power")
+	for i in 4:
+		game.world.abilities.activate(i+1,1)
+	var hits := []
+	game.world.abilities.advance(1,hits)
+	await shot("telegraph")
+	game.world.abilities.advance(19,hits)
+	await shot("effects")
 	key(KEY_ESCAPE)
 	check(game.state == State.PAUSED,"ESC")
 	await shot("pause")
@@ -102,7 +126,7 @@ func run(main: Node) -> void:
 		for i in 180:
 			game._physics_process(1.0/60)
 		for j in [1,2,3]:
-			game.world.ships[j].health.damage(90,1)
+			game.world.ships[j].health.damage(200,1)
 		game._physics_process(1.0/60)
 		if r == 0:
 			await shot("round")
@@ -122,3 +146,13 @@ func run(main: Node) -> void:
 	check(game.state == State.LOBBY and game.world == null,"Return lobby")
 	print("UI ",DisplayServer.window_get_size()," failures=",failed)
 	quit(1 if failed else 0)
+
+func ship_fixture(world: Screen.Controller.World) -> void:
+	var points := [Vector2(360,460),Vector2(1060,480),Vector2(690,800),Vector2(1270,680)]
+	for i in 4:
+		world.ships[i].position = points[i]
+		world.ships[i].rotation = [0.0,2.4,-1.0,-2.3][i]
+	world.update_markers()
+	world.pickups.items.assign([{"pos":Vector2(1490,310),"kind":&"blades","until":420},
+		{"pos":Vector2(380,760),"kind":&"flip","until":420}])
+	world.pickups.queue_redraw()
