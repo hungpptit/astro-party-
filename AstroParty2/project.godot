@@ -20,7 +20,6 @@ config/features=PackedStringArray("4.3", "GL Compatibility")
 window/size/viewport_width=1920
 window/size/viewport_height=1080
 window/stretch/mode="canvas_items"
-window/stretch/aspect="keep"
 
 [input]
 
@@ -78,10 +77,6 @@ pause={
 , Object(InputEventJoypadButton,"resource_local_to_scene":false,"resource_name":"","device":-1,"button_index":6,"pressure":0.0,"pressed":false,"script":null)
 ]
 }
-
-[physics]
-
-common/physics_ticks_per_second=60
 
 [rendering]
 

@@ -1,4 +1,4 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=2 format=3 uid="uid://dyg317xkmijhd"]
 
 [ext_resource type="Script" path="res://core/app_root.gd" id="1_app_root"]
 
