@@ -240,9 +240,9 @@ func _process(_dt: float) -> void:
 func line_at(x: float,y: float,w: float,caption: String,px: int,color := WHITE,align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
 	draw_string(ThemeDB.fallback_font,Vector2(x,y),caption,align,w,px,color)
 
-func panel(rect: Rect2,fill := Color("101c34")) -> void:
+func panel(rect: Rect2,fill := Color("101c34"),border := Color("30415d")) -> void:
 	draw_rect(rect,fill)
-	draw_rect(rect,Color("30415d"),false,2)
+	draw_rect(rect,border,false,2)
 
 func lobby_art() -> void:
 	draw_rect(Rect2(0,0,1920,1080),INK)
@@ -325,6 +325,7 @@ func draw_match() -> void:
 		var info := "SEED %d    /    ROUND SEED %d    /    TICK %d    /    %d FPS" % [
 			board.config.match_seed,world.round_seed,world.tick,Engine.get_frames_per_second()]
 		line_at(0,1006,1920,info,22,CYAN)
+	var overcharged := world.director.running(&"overcharge")
 	for i in world.ships.size():
 		var ship := world.ships[i]
 		var slot = board.config.slots[i]
@@ -332,16 +333,21 @@ func draw_match() -> void:
 		var x: int = [25,425,1105,1505][i] if world.ships.size() == 4 else [25,1505,425][i]
 		var c: Color = COLORS[id-1]
 		var area := Rect2(x,16,390,101)
-		panel(area,hud_fill(area,world.ships,0.88))
+		var main_occ := hud_occupied(area,world.ships)
+		var main_alpha := 0.28 if main_occ else 1.0
+		panel(area,Color(INK,0.22 if main_occ else 0.88),Color("30415d",main_alpha))
 		var tag := "BOT" if slot.controller_type == Slot.BOT else "PILOT"
-		line_at(x+14,50,360,"P%d   %s     %d HP       %d / 5" % [id,tag,ship.health.hp,board.scores[id]],23,c)
-		draw_rect(Rect2(x+20,61,350,5),Color("293b57"))
-		draw_rect(Rect2(x+20,61,350.0*ship.health.hp/ship.stats.hp,5),c)
+		line_at(x+14,50,360,"P%d   %s     %d HP       %d / 5" % [id,tag,ship.health.hp,board.scores[id]],23,Color(c,main_alpha))
+		draw_rect(Rect2(x+20,61,350,5),Color("293b57",main_alpha))
+		draw_rect(Rect2(x+20,61,350.0*ship.health.hp/ship.stats.hp,5),Color(c,main_alpha))
 		var text := "OUT"
+		var ammo_color := Color(WHITE,main_alpha)
 		if ship.health.hp > 0:
 			var cd := "READY" if ship.dash.cooldown == 0 else "%.1fs" % ship.dash.cooldown
-			text = "AMMO  %d / 2       DASH  %s" % [ship.cannon.ammo,cd]
-		line_at(x,98,390,text,21)
+			text = ("AMMO  %d / 2  ⚡     DASH  %s" if overcharged else "AMMO  %d / 2       DASH  %s") % [ship.cannon.ammo,cd]
+			if overcharged:
+				ammo_color = Color("ffd852",main_alpha)
+		line_at(x,98,390,text,21,ammo_color)
 		var status := PackedStringArray()
 		if ship.health.shield > 0:
 			status.append("SHIELD %d" % ship.health.shield)
@@ -351,8 +357,10 @@ func draw_match() -> void:
 			status.append("FLIP %.1f" % (ship.flip_ticks/60.0))
 		if not status.is_empty():
 			var status_area := Rect2(x,118,390,36)
-			panel(status_area,hud_fill(status_area,world.ships,1.0))
-			line_at(x,144,390,"  |  ".join(status),18,CYAN)
+			var status_occ := hud_occupied(status_area,world.ships)
+			var status_alpha := 0.28 if status_occ else 1.0
+			panel(status_area,Color(INK,0.22 if status_occ else 1.0),Color("30415d",status_alpha))
+			line_at(x,144,390,"  |  ".join(status),18,Color(CYAN,status_alpha))
 	line_at(0,1047,1920,"ESC    PAUSE       /       "+Arenas.NAMES[world.arena.arena_id]+"      /      FIRST TO 5",22,DIM)
 	if game.state in [State.COUNTDOWN,State.RESUMING]:
 		line_at(0,534,1920,"READY" if game.state==State.RESUMING else str(ceili(game.delay/60.0)),82,CYAN)
@@ -375,9 +383,12 @@ func draw_match() -> void:
 		elif not warning.is_empty():
 			line_at(0,904,1920,warning,24,COLORS[1])
 
-func hud_fill(area: Rect2, ships: Array, normal_alpha: float) -> Color:
+func hud_occupied(area: Rect2, ships: Array) -> bool:
 	var bounds := area.grow(48)
 	for ship in ships:
 		if ship.visible and bounds.has_point(ship.position):
-			return Color(INK,0.24)
-	return Color(INK,normal_alpha)
+			return true
+	return false
+
+func hud_fill(area: Rect2, ships: Array, normal_alpha: float) -> Color:
+	return Color(INK,0.22 if hud_occupied(area,ships) else normal_alpha)

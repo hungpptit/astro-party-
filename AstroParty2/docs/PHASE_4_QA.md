@@ -44,10 +44,14 @@ Kiểm thử trên Windows, Godot `4.3-stable`, `GL Compatibility`, RTX 3050 Lap
 - `Aurora Ring` + `Overcharge` (vòng sóng vàng mượt & hào quang tàu)
 - `Aurora Ring` + `Supply Burst` (cột sáng thả quỹ đạo & vòng ngắm)
 
-Các lỗi trực quan phát hiện trong lúc duyệt và đã sửa:
+Các lỗi trực quan phát hiện trong lúc duyệt và đã sửa (gồm cả lượt QA 1080p từ `QA-Phase4-Render-1798623904924`):
 1. `core/app_root.tscn` `Background` đặt `z_index = -100` để không che `BackdropRect` (`-20`), `ArenaVisuals` (`-5`) và `FluxRect` (`-2`).
-2. `pressure_rect.show_behind_parent = true` trong `ArenaOverlay` để bão plasma vẫn phủ lên tàu ngoài vùng an toàn nhưng banner, thiên thạch và shockwave hiển thị sắc nét phía trước.
-3. Nâng cấp tạo hình đảo tinh thể `Rift Basin` (tinh thể góc + mạch năng lượng bloom) và tăng số đoạn vòng `draw_arc` (`96`) cho shockwave lớn.
+2. `ui/ffa_screen.gd`: khi tàu đi vào vùng HUD, làm mờ đồng bộ cả nền, viền, chữ và thanh HP/đạn (`alpha = 0.28`) thay vì chỉ làm mờ nền.
+3. `game/entities/pickups/pickups.gd`: tự động đưa tên vật phẩm lên phía trên (`y - 34`) khi vật phẩm nằm gần thanh sự kiện (`y >= 880`).
+4. `game/arenas/arena_visuals.gd`: tăng độ tương phản cảnh báo `Debris Drift` (nhất là `0,5s` cuối), bỏ vòng lớn giữa sân của `Overcharge` để thay bằng shockwave/hào quang điện trên từng tàu + nhãn `ALL SHIPS: FASTER RELOAD (×0.65)` + `⚡` trên HUD, đưa `PressureRect` về `z_index = -1` (sau tàu) kèm viền trắng tương phản cho tàu ngoài vùng an toàn, nâng cấp cột sáng `Supply Burst` và chi tiết cơ khí cho khối thép `Debris Foundry`.
+5. `assets/shaders/space_backdrop.gdshader`: bổ sung hành tinh có vành đai ở nền sâu `Aurora Ring` và khung dầm công nghiệp xa cho `Debris Foundry`.
+
+*(Số liệu chạy lại `check_phase_two.ps1 -Graphics` sau lượt polish cuối: `phase_four` `2231/2231`, `phase_two` `312/312`, `phase_three` `145/145`, `phase_two_soak` `0` object/memory delta, `phase_two_ui` 720p & 1680x720 `0` failures, `phase_two_render` `120 fps`, `p95 = 11.649 ms`.)*
 
 ## Ghi chú còn mở
 

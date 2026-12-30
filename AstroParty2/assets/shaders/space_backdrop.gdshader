@@ -60,23 +60,46 @@ void fragment() {
 	vec3 col = vec3(0.02, 0.035, 0.075);
 
 	if (map_theme == 0) {
-		// Aurora Ring: Deep cosmic space with flowing emerald-cyan & violet aurora ribbons
-		vec3 deep_a = vec3(0.016, 0.031, 0.078);
-		vec3 deep_b = vec3(0.035, 0.055, 0.135);
+		// Aurora Ring: Deep cosmic space with flowing emerald-cyan & violet aurora ribbons + distant ringed planet
+		vec3 deep_a = vec3(0.014, 0.028, 0.072);
+		vec3 deep_b = vec3(0.038, 0.060, 0.145);
 		col = mix(deep_b, deep_a, clamp(radial * 1.1, 0.0, 1.0));
 
 		vec2 p = vec2(uv.x * 3.4, uv.y * 2.2);
 		float n1 = fbm(p + vec2(u_time * 0.035, -u_time * 0.018));
 		float n2 = fbm(p * 1.6 - vec2(u_time * 0.025, u_time * 0.022));
+		float n3 = fbm(p * 2.8 + vec2(u_time * 0.015, u_time * 0.012));
 
-		float ribbon1 = exp(-pow((uv.y - 0.32 - (n1 - 0.5) * 0.38) * 5.2, 2.0));
-		float ribbon2 = exp(-pow((uv.y - 0.72 + (n2 - 0.5) * 0.36) * 5.6, 2.0));
+		float ribbon1 = exp(-pow((uv.y - 0.30 - (n1 - 0.5) * 0.38) * 4.8, 2.0));
+		float ribbon2 = exp(-pow((uv.y - 0.72 + (n2 - 0.5) * 0.36) * 5.2, 2.0));
 
-		col += vec3(0.04, 0.26, 0.30) * ribbon1 * (0.45 + 0.55 * n2);
-		col += vec3(0.14, 0.08, 0.30) * ribbon2 * (0.45 + 0.55 * n1);
+		col += vec3(0.04, 0.28, 0.32) * ribbon1 * (0.45 + 0.55 * n2);
+		col += vec3(0.15, 0.08, 0.32) * ribbon2 * (0.45 + 0.55 * n1);
 		col += vec3(0.03, 0.14, 0.24) * exp(-radial * 2.2) * 0.45;
+		col += vec3(0.05, 0.12, 0.22) * smoothstep(0.45, 0.90, n3) * 0.25;
+
+		// Distant atmospheric ringed planet in upper-right cosmic background
+		vec2 planet_pos = vec2(1520.0, 290.0);
+		vec2 pd = px - planet_pos;
+		float pdist = length(pd);
+		float planet_mask = smoothstep(118.0, 114.0, pdist);
+		float rim = exp(-pow((pdist - 114.0) / 8.0, 2.0));
+		float lit = clamp(dot(normalize(pd + vec2(0.001)), normalize(vec2(-0.7, -0.5))) * 0.5 + 0.5, 0.0, 1.0);
+		vec3 planet_col = mix(vec3(0.02, 0.03, 0.08), vec3(0.12, 0.30, 0.44), pow(lit, 1.6));
+		col = mix(col, planet_col, planet_mask * 0.52);
+		col += vec3(0.16, 0.44, 0.62) * rim * lit * 0.24;
+
+		// Tilted planetary ring
+		float ca = cos(-0.32);
+		float sa = sin(-0.32);
+		vec2 rp = vec2(pd.x * ca - pd.y * sa, (pd.x * sa + pd.y * ca) * 3.8);
+		float rdist = length(rp);
+		float ring_band = smoothstep(195.0, 186.0, rdist) * smoothstep(138.0, 146.0, rdist);
+		float ring_front = step(0.0, rp.y);
+		float ring_vis = ring_band * mix(1.0 - planet_mask * 0.85, 1.0, ring_front);
+		col += vec3(0.14, 0.34, 0.48) * ring_vis * (0.20 + 0.12 * sin(rdist * 0.35));
 	} else if (map_theme == 1) {
-		// Debris Foundry: Dark gunmetal furnace space with molten amber nebula haze
+		// Debris Foundry: Dark gunmetal furnace space with molten amber nebula haze + distant girders
 		vec3 slate_a = vec3(0.043, 0.033, 0.048);
 		vec3 slate_b = vec3(0.085, 0.052, 0.048);
 		col = mix(slate_b, slate_a, clamp(radial * 1.05, 0.0, 1.0));
@@ -88,6 +111,11 @@ void fragment() {
 
 		col += vec3(0.28, 0.10, 0.03) * furnace * 0.65;
 		col += vec3(0.18, 0.09, 0.02) * smoothstep(0.55, 0.92, glow) * 0.45;
+
+		// Distant structural girder silhouettes in deep background
+		float beam_diag = 1.0 - smoothstep(18.0, 26.0, abs(px.x * 0.45 + px.y - 780.0));
+		float beam_vert = 1.0 - smoothstep(14.0, 22.0, abs(px.x - 960.0));
+		col = mix(col, vec3(0.03, 0.025, 0.035), clamp(beam_diag + beam_vert, 0.0, 1.0) * 0.35);
 
 		// Subtle warm vignette glow near left/right foundry edges
 		float side_heat = exp(-min(uv.x, 1.0 - uv.x) * 8.5);

@@ -98,4 +98,5 @@ func _draw() -> void:
 		draw_arc(p,22,0,TAU,32,color,3,true)
 		var glyph: String = {&"beam":"B",&"blades":"O",&"mine":"M",&"flip":"F"}[item.kind]
 		draw_string(ThemeDB.fallback_font,p+Vector2(-20,8),glyph,HORIZONTAL_ALIGNMENT_CENTER,40,23,color)
-		draw_string(ThemeDB.fallback_font,p+Vector2(-100,52),Catalog.POWERS[item.kind].title,HORIZONTAL_ALIGNMENT_CENTER,200,18,color)
+		var label_y := -34.0 if p.y >= 880.0 else 52.0
+		draw_string(ThemeDB.fallback_font,p+Vector2(-100,label_y),Catalog.POWERS[item.kind].title,HORIZONTAL_ALIGNMENT_CENTER,200,18,color)

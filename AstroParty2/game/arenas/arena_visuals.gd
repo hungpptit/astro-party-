@@ -127,11 +127,10 @@ func attach(world_node: Node2D) -> void:
 	pressure_rect.size = SIZE
 	pressure_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pressure_rect.z_as_relative = false
-	pressure_rect.z_index = 0
-	pressure_rect.show_behind_parent = true
+	pressure_rect.z_index = -1
 	pressure_rect.material = pressure_mat
 	pressure_rect.visible = false
-	overlay.add_child(pressure_rect)
+	add_child(pressure_rect)
 
 	world.arena_changed.connect(_on_arena_changed)
 	director.warning.connect(_on_event_warning)
@@ -228,7 +227,10 @@ func _on_event_activated(info: Dictionary) -> void:
 				_add_shockwave(p, 12.0, 105.0, 0.5, EVENT_COLORS[&"supply"], 3.5)
 				_emit_burst(p, 8, 60.0, 165.0, EVENT_COLORS[&"supply"], 2.6, 0.4)
 		&"overcharge":
-			_add_shockwave(SIZE * 0.5, 160.0, 960.0, 0.55, EVENT_COLORS[&"overcharge"], 4.0)
+			for ship in world.ships:
+				if ship.health.hp > 0:
+					_add_shockwave(ship.position, 18.0, 76.0, 0.42, EVENT_COLORS[&"overcharge"], 3.5)
+					_emit_burst(ship.position, 8, 50.0, 140.0, EVENT_COLORS[&"overcharge"], 2.6, 0.36)
 		&"pressure":
 			_add_shockwave(e.center, 260.0, 1120.0, 0.5, EVENT_COLORS[&"pressure"], 4.0)
 
@@ -494,53 +496,65 @@ func _draw_debris_foundry() -> void:
 
 func _draw_foundry_block(box: Rect2) -> void:
 	# Grounded shadow
-	draw_rect(Rect2(box.position + Vector2(8.0, 10.0), box.size), Color(0.0, 0.0, 0.0, 0.42))
+	draw_rect(Rect2(box.position + Vector2(9.0, 11.0), box.size), Color(0.0, 0.0, 0.0, 0.48))
 
-	# Base steel hull
-	draw_rect(box, Color("1d2433"))
-	# Inner recessed armor plate
+	# Base steel hull + mechanical side exhaust pipes
+	draw_rect(box, Color("1a202e"))
+	var mid_y := box.get_center().y
+	draw_rect(Rect2(box.position.x - 5.0, mid_y - 10.0, 5.0, 20.0), Color("333e54"))
+	draw_rect(Rect2(box.end.x, mid_y - 10.0, 5.0, 20.0), Color("333e54"))
+
+	# Inner recessed armor plate & structural cross-ribs
 	var inner := box.grow(-9.0)
-	draw_rect(inner, Color("262e40"))
+	draw_rect(inner, Color("232b3d"))
+	draw_line(inner.position, inner.end, Color("181e2b"), 2.0)
+	draw_line(Vector2(inner.end.x, inner.position.y), Vector2(inner.position.x, inner.end.y), Color("181e2b"), 2.0)
 	draw_rect(inner, Color("131824"), false, 2.0)
 
 	# Bevel highlights (top-left bright, bottom-right dark)
-	draw_line(box.position, Vector2(box.end.x, box.position.y), Color("5b6b8a"), 2.5)
-	draw_line(box.position, Vector2(box.position.x, box.end.y), Color("4f5e7a"), 2.5)
-	draw_line(Vector2(box.position.x, box.end.y), box.end, Color("0f131d"), 3.0)
-	draw_line(Vector2(box.end.x, box.position.y), box.end, Color("0f131d"), 3.0)
+	draw_line(box.position, Vector2(box.end.x, box.position.y), Color("67799c"), 2.5)
+	draw_line(box.position, Vector2(box.position.x, box.end.y), Color("566685"), 2.5)
+	draw_line(Vector2(box.position.x, box.end.y), box.end, Color("0d111a"), 3.0)
+	draw_line(Vector2(box.end.x, box.position.y), box.end, Color("0d111a"), 3.0)
 
-	# Hazard caution stripes along top trim
+	# Hazard caution stripes along top & bottom trim
 	var stripe_h := 7.0
-	var x := box.position.x + 8.0
+	var x := box.position.x + 12.0
 	var idx := 0
-	while x < box.end.x - 16.0:
-		var w := minf(12.0, box.end.x - 8.0 - x)
-		var sc := Color("d98b2b", 0.85) if idx % 2 == 0 else Color("171b26")
+	while x < box.end.x - 20.0:
+		var w := minf(12.0, box.end.x - 12.0 - x)
+		var sc := Color("e3942d", 0.88) if idx % 2 == 0 else Color("171b26")
 		draw_rect(Rect2(x, box.position.y + 3.0, w, stripe_h), sc)
 		draw_rect(Rect2(x, box.end.y - stripe_h - 3.0, w, stripe_h), sc)
 		x += 12.0
 		idx += 1
 
-	# Glowing molten furnace vent slits
-	var heat := 0.65 + 0.35 * sin(anim_time * 3.1 + box.position.x * 0.02)
+	# Glowing molten furnace vent slits with warm ambient spill
+	var heat := 0.68 + 0.32 * sin(anim_time * 3.1 + box.position.x * 0.02)
 	var vent_count := maxi(2, int(inner.size.x / 46.0))
 	var gap := inner.size.x / float(vent_count + 1)
 	var vent_h := clampf(inner.size.y * 0.42, 16.0, 34.0)
 	for i in vent_count:
 		var vx := inner.position.x + gap * float(i + 1)
 		var vy := inner.get_center().y - vent_h * 0.5
-		draw_rect(Rect2(vx - 6.0, vy - 2.0, 12.0, vent_h + 4.0), Color("ff6b1f", 0.18 * heat))
-		draw_rect(Rect2(vx - 3.0, vy, 6.0, vent_h), Color("ff8c38", 0.82 * heat))
-		draw_rect(Rect2(vx - 1.2, vy + 2.0, 2.4, vent_h - 4.0), Color("ffe399", 0.9 * heat))
+		draw_rect(Rect2(vx - 8.0, vy - 4.0, 16.0, vent_h + 8.0), Color("ff6b1f", 0.16 * heat))
+		draw_rect(Rect2(vx - 4.0, vy - 1.0, 8.0, vent_h + 2.0), Color("ff8c38", 0.86 * heat))
+		draw_rect(Rect2(vx - 1.5, vy + 2.0, 3.0, vent_h - 4.0), Color("ffe8a6", 0.94 * heat))
 
-	# Corner steel rivets
-	for rp in [
-		box.position + Vector2(6.0, 6.0),
-		Vector2(box.end.x - 6.0, box.position.y + 6.0),
-		Vector2(box.position.x + 6.0, box.end.y - 6.0),
-		box.end - Vector2(6.0, 6.0),
+	# Heavy reinforced corner armor brackets & rivets
+	var bsz := 12.0
+	for corner in [
+		[box.position, Vector2(1, 0), Vector2(0, 1)],
+		[Vector2(box.end.x, box.position.y), Vector2(-1, 0), Vector2(0, 1)],
+		[Vector2(box.position.x, box.end.y), Vector2(1, 0), Vector2(0, -1)],
+		[box.end, Vector2(-1, 0), Vector2(0, -1)],
 	]:
-		draw_circle(rp, 2.6, Color("6d7f9e"))
+		var cp: Vector2 = corner[0]
+		var dx: Vector2 = corner[1] * bsz
+		var dy: Vector2 = corner[2] * bsz
+		draw_line(cp, cp + dx, Color("8da0c4"), 3.0)
+		draw_line(cp, cp + dy, Color("8da0c4"), 3.0)
+		draw_circle(cp + (dx + dy) * 0.45, 2.4, Color("8da0c4"))
 
 
 func _draw_rift_basin() -> void:
@@ -697,25 +711,30 @@ func _draw_event_underlay() -> void:
 
 	match e.kind:
 		&"debris":
-			var c := Color("ff8c38") if is_active else WARN_AMBER
+			var remain_warn := maxi(0, int(e.start) - director.last_tick)
+			var urgent := not is_active and remain_warn <= 30
+			var warn_pulse := (0.78 + 0.22 * sin(anim_time * 22.0)) if urgent else (0.76 + 0.24 * sin(anim_time * 10.0))
+			var c := Color("ff9e42") if is_active else (Color("ffd980") if urgent else Color("ffc04d"))
 			for i in e.lanes.size():
 				var y: float = e.lanes[i]
 				var dir_x := 1.0 if i == 0 else -1.0
-				var band_alpha := 0.11 if is_active else 0.08 * pulse
+				var band_alpha := 0.12 if is_active else (0.17 * warn_pulse)
 				draw_rect(Rect2(0.0, y - Director.ROCK_RADIUS, SIZE.x, Director.ROCK_RADIUS * 2.0), Color(c, band_alpha))
-				draw_dashed_line(Vector2(0.0, y - Director.ROCK_RADIUS), Vector2(SIZE.x, y - Director.ROCK_RADIUS), Color(c, 0.55 if is_active else 0.65 * pulse), 2.0, 22.0)
-				draw_dashed_line(Vector2(0.0, y + Director.ROCK_RADIUS), Vector2(SIZE.x, y + Director.ROCK_RADIUS), Color(c, 0.55 if is_active else 0.65 * pulse), 2.0, 22.0)
-				# Scrolling directional chevrons
-				var scroll := fmod(anim_time * (210.0 if is_active else 150.0), 160.0)
+				var line_alpha := 0.65 if is_active else (0.92 * warn_pulse)
+				draw_dashed_line(Vector2(0.0, y - Director.ROCK_RADIUS), Vector2(SIZE.x, y - Director.ROCK_RADIUS), Color(c, line_alpha), 2.4, 22.0)
+				draw_dashed_line(Vector2(0.0, y + Director.ROCK_RADIUS), Vector2(SIZE.x, y + Director.ROCK_RADIUS), Color(c, line_alpha), 2.4, 22.0)
+				# Scrolling directional chevrons with high contrast
+				var scroll := fmod(anim_time * (210.0 if is_active else 170.0), 160.0)
+				var chev_c := Color(Color.WHITE if urgent else c, 0.56 if is_active else 0.88 * warn_pulse)
 				for k in 13:
 					var cx := float(k) * 160.0 + (scroll if dir_x > 0.0 else 160.0 - scroll) - 40.0
 					if cx >= 0.0 and cx <= SIZE.x:
-						_draw_chevron(Vector2(cx, y), Vector2(dir_x, 0.0), 12.0, Color(c, 0.48 if is_active else 0.62 * pulse))
+						_draw_chevron(Vector2(cx, y), Vector2(dir_x, 0.0), 13.0, chev_c)
 				# Entry-edge emitter warning beacon
 				var ex := 18.0 if dir_x > 0.0 else SIZE.x - 18.0
-				draw_circle(Vector2(ex, y), 24.0, Color(c, 0.25 * pulse))
-				draw_arc(Vector2(ex, y), 18.0, 0.0, TAU, 24, Color(c, 0.92), 3.0, true)
-				_draw_chevron(Vector2(ex + dir_x * 6.0, y), Vector2(dir_x, 0.0), 9.0, Color.WHITE)
+				draw_circle(Vector2(ex, y), 26.0, Color(c, 0.34 * warn_pulse))
+				draw_arc(Vector2(ex, y), 19.0, 0.0, TAU, 24, Color(c, 0.98), 3.2, true)
+				_draw_chevron(Vector2(ex + dir_x * 6.0, y), Vector2(dir_x, 0.0), 10.0, Color.WHITE)
 
 		&"rift":
 			if not is_active:
@@ -734,20 +753,25 @@ func _draw_event_underlay() -> void:
 
 		&"supply":
 			var sc: Color = EVENT_COLORS[&"supply"]
-			if not is_active:
-				for p in e.points:
-					# Vertical orbital drop beam
-					draw_rect(Rect2(p.x - 20.0, 0.0, 40.0, p.y), Color(sc, 0.07 * pulse))
-					draw_line(Vector2(p.x, 0.0), Vector2(p.x, p.y - 26.0), Color(sc, 0.28 * pulse), 2.0)
-					# Shrinking drop target reticle
+			for p in e.points:
+				var beam_a := (0.14 if is_active else 0.11) * pulse
+				# Vertical orbital drop light column & side rails
+				draw_rect(Rect2(p.x - 24.0, 0.0, 48.0, p.y), Color(sc, beam_a))
+				draw_rect(Rect2(p.x - 6.0, 0.0, 12.0, p.y), Color(Color.WHITE, beam_a * 0.7))
+				draw_line(Vector2(p.x - 24.0, 0.0), Vector2(p.x - 24.0, p.y), Color(sc, 0.42 * pulse), 2.0)
+				draw_line(Vector2(p.x + 24.0, 0.0), Vector2(p.x + 24.0, p.y), Color(sc, 0.42 * pulse), 2.0)
+				# Descending orbital drop chevrons
+				var drop_y := fmod(anim_time * 180.0, maxf(120.0, p.y))
+				_draw_chevron(Vector2(p.x, drop_y), Vector2.DOWN, 11.0, Color(sc, 0.68 * pulse))
+				if not is_active:
 					var r := 26.0 + 18.0 * (1.0 - fmod(anim_time * 1.6, 1.0))
-					draw_arc(p, r, 0.0, TAU, 28, Color(sc, 0.78 * pulse), 2.2, true)
-					draw_arc(p, 24.0, 0.0, TAU, 28, Color(sc, 0.45), 1.5, true)
-					draw_line(p + Vector2(-10.0, 0.0), p + Vector2(10.0, 0.0), sc, 2.0)
-					draw_line(p + Vector2(0.0, -10.0), p + Vector2(0.0, 10.0), sc, 2.0)
+					draw_arc(p, r, 0.0, TAU, 28, Color(sc, 0.88 * pulse), 2.6, true)
+					draw_arc(p, 26.0, 0.0, TAU, 28, Color(sc, 0.55), 1.8, true)
+					draw_line(p + Vector2(-12.0, 0.0), p + Vector2(12.0, 0.0), sc, 2.2)
+					draw_line(p + Vector2(0.0, -12.0), p + Vector2(0.0, 12.0), sc, 2.2)
 			for f in supply_flashes:
 				var t := float(f.life) / float(f.max_life)
-				draw_rect(Rect2(f.pos.x - 24.0 * (1.0 - t), 0.0, 48.0 * (1.0 - t), f.pos.y), Color(sc, 0.22 * (1.0 - t)))
+				draw_rect(Rect2(f.pos.x - 28.0 * (1.0 - t), 0.0, 56.0 * (1.0 - t), f.pos.y), Color(sc, 0.32 * (1.0 - t)))
 
 		&"overcharge":
 			var oc: Color = EVENT_COLORS[&"overcharge"]
@@ -762,15 +786,24 @@ func draw_overlay(canvas: Node2D) -> void:
 	if world == null or director == null:
 		return
 
-	# 1. Overcharge ship energy auras
+	# 1. Overcharge global ship energy auras (3 crackling arcs + sparks + halo)
 	if director.running(&"overcharge"):
 		var oc: Color = EVENT_COLORS[&"overcharge"]
 		for ship in world.ships:
 			if ship.health.hp <= 0:
 				continue
-			for k in 2:
-				var a := anim_time * 5.2 + k * PI
-				canvas.draw_arc(ship.position, 41.0, a, a + 1.15, 14, Color(oc, 0.72), 2.5, true)
+			canvas.draw_circle(ship.position, 36.0, Color(oc, 0.14))
+			for k in 3:
+				var a := anim_time * 6.2 + k * TAU / 3.0
+				canvas.draw_arc(ship.position, 39.0, a, a + 1.05, 14, Color(oc, 0.90), 2.8, true)
+				canvas.draw_arc(ship.position, 44.0, -a * 0.8, -a * 0.8 + 0.65, 10, Color(Color.WHITE, 0.65), 1.8, true)
+
+	# 1b. High-contrast safety outline for ships outside Zone Pressure
+	if director.running(&"pressure"):
+		var center: Vector2 = director.current.center
+		for ship in world.ships:
+			if ship.health.hp > 0 and ship.position.distance_to(center) > director.zone_radius:
+				canvas.draw_arc(ship.position, 33.0, 0.0, TAU, 36, Color(Color.WHITE, 0.85), 2.4, true)
 
 	# 2. 3D-shaded jagged asteroids
 	for rock in director.rocks:
@@ -851,7 +884,7 @@ func _draw_event_banner(canvas: Node2D) -> void:
 	var ratio := clampf(float(remain_ticks) / total, 0.0, 1.0)
 	var seconds := float(remain_ticks) / 60.0
 
-	var rect := Rect2(660.0, 954.0, 600.0, 42.0)
+	var rect := Rect2(600.0, 954.0, 720.0, 42.0)
 	canvas.draw_rect(rect, Color(INK, 0.88))
 	canvas.draw_rect(rect, Color(bar_color, 0.85), false, 2.0)
 	canvas.draw_rect(Rect2(rect.position.x, rect.position.y, 7.0, rect.size.y), bar_color)
@@ -863,7 +896,10 @@ func _draw_event_banner(canvas: Node2D) -> void:
 
 	var label := ""
 	if is_active:
-		label = "%s  •  ACTIVE    %.1fs" % [Director.TITLES[kind].to_upper(), seconds]
+		if kind == &"overcharge":
+			label = "OVERCHARGE  •  ALL SHIPS: FASTER RELOAD (×0.65)    %.1fs" % seconds
+		else:
+			label = "%s  •  ACTIVE    %.1fs" % [Director.TITLES[kind].to_upper(), seconds]
 	else:
 		label = "!  INCOMING:  %s    %.1fs" % [Director.TITLES[kind].to_upper(), seconds]
 	canvas.draw_string(ThemeDB.fallback_font, Vector2(rect.position.x + 12.0, rect.position.y + 27.0), label, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x - 16.0, 21, Color.WHITE if is_active else Color("ffe6b0"))
