@@ -19,7 +19,7 @@ func _ready() -> void:
 			missing_actions.append(String(action_name))
 
 	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
-	var renderer_name: String = RenderingServer.get_current_rendering_method()
+	var renderer_name: String = String(ProjectSettings.get_setting("rendering/renderer/rendering_method", "unknown"))
 	var action_status: String = "OK (%d actions)" % REQUIRED_ACTIONS.size()
 	if not missing_actions.is_empty():
 		action_status = "MISSING: %s" % ", ".join(missing_actions)

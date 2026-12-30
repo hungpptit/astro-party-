@@ -272,7 +272,7 @@ Asset manifest cột: asset_id,path,type,author,source,license,attribution,dimen
 
 | Phase / ID | Công việc và dependency | Deliverable / acceptance (Definition of Done) | Ước lượng |
 |---|---|---|---|
-| 0 — FOUNDATION *(In Progress: cấu hình & file đã tạo, chờ cài Godot 4.3 để chạy F5/export)* | tạo Godot project, version, renderer, input map, thư mục, gitignore; baseline migration table, assets license; smoke test | F5 mở scene test; export Windows hello chạy; README cách run; không commit cache | 1 tuần |
+| 0 — FOUNDATION *(Verified headless; chờ user chạy F5 & cài Export Templates nếu export `.exe`)* | tạo Godot project, version, renderer, input map, thư mục, gitignore; baseline migration table, assets license; smoke test | F5 mở scene test; export Windows hello chạy; README cách run; không commit cache | 1 tuần |
 | 1 — CORE MOVEMENT | P0; 1 ship placeholder, Movement, arena wrap/wall, fixed dt, input provider, dash, camera/HUD debug | di chuyển/rotate/dash bằng 2 nút; cùng tốc độ tại 30/60/120 render FPS (sai số mục tiêu <5%); wrap đúng; không dash khi cooldown | 1–2 tuần |
 | 2 — VERTICAL SLICE | P1; 4 slot, bot đơn giản, health, đạn/recoil/ammo, basic lobby, FFA rule, round score/result, pause/reset | 2–4 slot valid, 1 người+bot; first-to-5 hoàn chỉnh; simultaneous kill hòa; kill event một lần; 20 rematch không entity/timer sót | 2 tuần |
 | 3 — COMBAT | P2; WeaponData, pickups, 4 powerups, shield/status, resolver, damage ownership, VFX placeholder, 4 ShipStats | 4 tàu chọn được, 4 skill đúng thông số, test ammo, ID hit, faction, reverse expiry, mine/blade cleanup | 2 tuần |
@@ -287,10 +287,10 @@ Tổng cộng xấp xỉ 16–20 tuần theo ước lượng từng phase, khôn
 
 ## 7. Backlog chi tiết theo ticket (thứ tự thực hiện)
 Mỗi ticket phải có PR nhỏ, scenario test và cập nhật docs nếu đổi rule.
-- [x] **FND-01** pin Godot stable version (`4.3-stable`, `GL Compatibility` trong `AstroParty2/project.godot` & `AstroParty2/README.md`) — *cần cài Godot 4.3-stable trên máy*;
+- [x] **FND-01** pin Godot stable version (`4.3-stable` tại `D:\Godot_4.3\`, `GL Compatibility` trong `AstroParty2/project.godot` & `AstroParty2/README.md`);
 - [x] **FND-02** git + project folders (nhánh `v2.0`, `.gitignore`, `.gitattributes`, cấu trúc `AstroParty2/` & `docs/`);
 - [x] **FND-03** 1920×1080 stretch (`canvas_items`/`keep`) + Input Map (`p1..p4` + `pause`) trong `AstroParty2/project.godot`;
-- [~] **FND-04** export smoke (`AstroParty2/core/app_root.tscn`, `tests/run_tests.gd`, `export_presets.cfg` đã tạo; **chờ cài Godot 4.3** để chạy F5, headless test và export Windows `.exe`);
+- [~] **FND-04** export smoke (`AstroParty2/core/app_root.tscn` & `tests/run_tests.gd` đã pass headless trên Godot `4.3-stable`; còn test mở cửa sổ `F5` và export `.exe` sau khi tải Export Templates);
 - [x] **FND-05** license manifest (`AstroParty2/LICENSE`, `AstroParty2/docs/asset_manifest.csv`, `AstroParty2/docs/migration_baseline.md`).
 - MOV-01 Ship scene & stats; MOV-02 acceleration/drag/rotate; MOV-03 wrap/wall; MOV-04 InputCommand and double tap; MOV-05 Dash + cooldown; MOV-06 render FPS test.
 - MAT-01 MatchConfig/PlayerSlot validation; MAT-02 human provider and minimal bot; MAT-03 projectile + health; MAT-04 combat resolver batch; MAT-05 lifecycle state machine; MAT-06 FFA rule, score idempotence; MAT-07 world generation reset; MAT-08 pause/resume/restart; MAT-09 basic HUD & result; MAT-10 lobby.

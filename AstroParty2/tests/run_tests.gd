@@ -28,6 +28,16 @@ func _init() -> void:
 	var main_scene_path: String = String(ProjectSettings.get_setting("application/run/main_scene", ""))
 	if not ResourceLoader.exists(main_scene_path):
 		errors.append("Main scene does not exist: %s" % main_scene_path)
+	else:
+		var packed := ResourceLoader.load(main_scene_path) as PackedScene
+		if packed == null:
+			errors.append("Failed to load main scene: %s" % main_scene_path)
+		else:
+			var inst := packed.instantiate()
+			if inst == null:
+				errors.append("Failed to instantiate main scene: %s" % main_scene_path)
+			else:
+				inst.free()
 
 	if errors.is_empty():
 		print("[PASS] Phase 0 Foundation smoke checks passed.")
