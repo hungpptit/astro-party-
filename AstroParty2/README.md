@@ -8,21 +8,39 @@ Phiên bản tái thiết kế trên **Godot 4.3-stable (Standard GDScript)** t�
 - **Độ phân giải logic:** `1920 × 1080` (`canvas_items`, aspect `keep`)
 - **Physics Tick:** `60 Hz`
 
-## Phase 2 — Free for all
+## Phase 3 — Combat 0.3.0
 
 1. Mở `project.godot` trong Godot 4.3 Standard và nhấn **F5**. Với bản xuất Windows, giải nén rồi chạy `AstroParty2.exe` cạnh `AstroParty2.pck`.
-2. Mặc định P1 đấu một bot. Nhấn **Enter** để bắt đầu hoặc bấm nút loại điều khiển từng ô để chuyển giữa bàn phím, bot, trống và tay cầm đã kết nối. Bấm **Click to ready** cho từng người. Cần 2–4 ô hợp lệ. Nút **Arena** chuyển sân xuyên biên / tường kín.
+2. Mặc định P1 đấu một bot. Nhấn **Enter** để bắt đầu hoặc bấm nút loại điều khiển từng ô để chuyển giữa bàn phím, bot, trống và tay cầm đã kết nối. Bấm tên tàu để đổi lớp. Bấm **Click to ready** cho từng người. Cần 2–4 ô hợp lệ. Nút **Arena** chuyển sân xuyên biên / tường kín.
 3. Sau 3 giây, các tàu tự tiến. Giữ nút xoay, nhấn hai lần trong 250 ms để dash. Nhấn nút bắn từng phát. Dùng bảng phím bên dưới. Mỗi tay cầm chỉ điều khiển một ô, LB xoay và A bắn.
 4. Người sống cuối được 1 điểm. Hết 90 giây xét tỉ lệ HP còn lại. Nếu nhiều tàu đồng hạng cao nhất hoặc tất cả cùng bị hạ thì hòa. Sau 4 giây chuyển vòng. Đạt 5 điểm trước sẽ thắng. Sau 12 vòng xét điểm cao nhất, đồng hạng dẫn đầu thì hòa.
 5. **Esc / Start** tạm dừng. Tiếp tục sau 1 giây, chơi lại vòng hoặc về lobby sau xác nhận. Ngắt tay cầm thì kết nối lại cùng ID hoặc đổi sang bot. Khi kết thúc chọn **Rematch** để đổi seed, giữ **Shift** khi chọn để dùng lại seed, hoặc về lobby.
 
-Mỗi tàu có 90 HP. Vòng bảo vệ biến mất sau 1 giây hoặc khi khai hỏa. Mỗi phát gây 25 sát thương, tối đa 2 viên, hồi 1 viên mỗi 0,7 giây, cách nhau ít nhất 0,16 giây. Đạn bay 850 px/s cộng vận tốc tàu giới hạn ở 180 px/s, tồn tại 1,6 giây, xuyên biên tối đa một lần.
+Tàu có 80–130 HP tùy lớp. Vòng bảo vệ biến mất sau 1 giây hoặc khi khai hỏa. Mỗi phát gây 25 sát thương, tối đa 2 viên, hồi 1 viên mỗi 0,7 giây, cách nhau ít nhất 0,16 giây. Đạn bay 850 px/s cộng vận tốc tàu giới hạn ở 180 px/s, tồn tại 1,6 giây, xuyên biên tối đa một lần.
 
 F3 hiển thị vector vận tốc màu vàng. Interceptor đạt 420 px/s, dash 750 px/s trong 0,15 s và hồi sau 0,9 s tính từ khi kích hoạt. Hệ số cản ban đầu là 0,8 mỗi giây trong `data/definitions/ship_stats.gd`.
 
-### Kiểm thử Phase 2
+### Chọn tàu và nhặt vật phẩm
 
-Xem [báo cáo và rủi ro](docs/PHASE_2_QA.md). Trong PowerShell, từ thư mục gốc repo chạy lệnh sau, thay đường dẫn Godot nếu cần.
+| Tàu | HP | Đặc tính |
+|---|---:|---|
+| Interceptor | 90 | Hồi dash 0,9 giây |
+| Titan | 130 | Khiên 25 điểm mỗi vòng, không tự hồi |
+| Phantom | 80 | Ảnh mồi 0,25 giây khi dash, vẫn nhận sát thương |
+| Engineer | 105 | Hút vật phẩm trong 115 px thay vì 100 px |
+
+Vật phẩm xuất hiện mỗi 7 giây, tối đa hai vật phẩm trên sân và tự biến mất sau 15 giây. Nếu đã có kỹ năng, bạn không nhặt thêm được. **Nhấn nút bắn để dùng kỹ năng**. Lần bắn này không tiêu đạn thường.
+
+| Ký hiệu | Kỹ năng | Tác dụng |
+|---|---|---|
+| B | Prism Beam | Báo trước 0,3 giây, bắn xuyên các tàu trong 1050 px, 55 sát thương mỗi tàu. Tường chặn tia. |
+| O | Orbit Blades | Ba lưỡi dao quay 4 giây, 20 sát thương khi chạm, cách ít nhất 0,7 giây trên mỗi mục tiêu. |
+| M | Pulse Mine | Sẵn sàng sau 0,6 giây. Phát hiện trong 85 px, nổ 145 px, 60 sát thương, tồn tại tối đa 7 giây. |
+| F | Polarity Flip | Đảo chiều xoay kẻ địch trong 320 px trong 3 giây. Trúng lại làm mới thời gian. |
+
+### Kiểm thử Phase 3
+
+Xem [báo cáo Phase 3](docs/PHASE_3_QA.md). Script Phase 2 đã được mở rộng để kiểm tra cả Phase 3. Trong PowerShell, từ thư mục gốc repo chạy lệnh sau, thay đường dẫn Godot nếu cần.
 
 ```powershell
 ./AstroParty2/tools/check_phase_two.ps1 -Godot 'D:\Godot_4.3\Godot_v4.3-stable_win64_console.exe' -Graphics -Exclusive
@@ -42,6 +60,7 @@ godot --path AstroParty2 --resolution 960x540 --script res://tests/movement.gd
 ```bash
 godot --headless --path AstroParty2 --script res://tests/run_tests.gd
 godot --headless --path AstroParty2 --script res://tests/sprint_one.gd
+godot --headless --path AstroParty2 --fixed-fps 60 --script res://tests/phase_three.gd
 ```
 
 ### Export Windows x64 (sau khi cài Export Templates 4.3-stable)

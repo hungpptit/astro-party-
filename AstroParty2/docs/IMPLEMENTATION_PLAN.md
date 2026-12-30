@@ -275,7 +275,7 @@ Asset manifest cột: asset_id,path,type,author,source,license,attribution,dimen
 | 0 — FOUNDATION *(Đã kiểm thử headless, scene đồ họa và Windows x64)* | tạo Godot project, version, renderer, input map, thư mục, gitignore; baseline migration table, assets license; smoke test | F5 mở scene test; export Windows hello chạy; README cách run; không commit cache | 1 tuần |
 | 1 — CORE MOVEMENT (đã kiểm thử) | P0; 1 ship placeholder, Movement, arena wrap/wall, fixed dt, input provider, dash, camera/HUD debug | di chuyển/rotate/dash bằng 2 nút; cùng tốc độ tại 30/60/120 render FPS (sai số mục tiêu <5%); wrap đúng; không dash khi cooldown | 1–2 tuần |
 | 2 — VERTICAL SLICE (đã kiểm thử FFA 0.2.0) | P1; 4 slot, bot đơn giản, health, đạn/recoil/ammo, basic lobby, FFA rule, round score/result, pause/reset | 2–4 slot valid, 1 người+bot; first-to-5 hoàn chỉnh; simultaneous kill hòa; kill event một lần; 20 rematch không entity/timer sót | 2 tuần |
-| 3 — COMBAT | P2; WeaponData, pickups, 4 powerups, shield/status, resolver, damage ownership, VFX placeholder, 4 ShipStats | 4 tàu chọn được, 4 skill đúng thông số, test ammo, ID hit, faction, reverse expiry, mine/blade cleanup | 2 tuần |
+| 3 — COMBAT (đã kiểm thử 0.3.0) | P2; WeaponData, pickups, 4 powerups, shield/status, resolver, damage ownership, VFX placeholder, 4 ShipStats | 4 tàu chọn được, 4 skill đúng thông số, test ammo, ID hit, faction, reverse expiry, mine/blade cleanup | 2 tuần |
 | 4 — ARENA & EVENTS | P3; 3 map nguyên bản, map compatibility, safe spawn, 6 events, seeded RNG, hazard warning | 3 map pass, seed lặp lịch chọn trong cùng version, không trùng event ngay, spawn an toàn, event reset và caps | 2 tuần |
 | 5 — BOT & TRAINING | P2/P4; perception/FSM, E/N/H, threat, mixed gamepad, controller hotplug, Training dummy | bot chơi hợp lệ cùng input, qua wrap/closed map, không hack cooldown; 3 cấp có khác biệt, solo và 4 người test | 2 tuần |
 | 6 — TEAM BATTLE | P3/P5; team assignment, friendly-fire filters, Team rule, HUD/team result | đủ 2v2, win/loss/draw và cap, đồng đội không bị đạn/skill tấn công, bot fill và team UI | 1 tuần |
@@ -294,7 +294,7 @@ Mỗi ticket phải có PR nhỏ, scenario test và cập nhật docs nếu đ�
 - [x] **FND-05** license manifest (`AstroParty2/LICENSE`, `AstroParty2/docs/asset_manifest.csv`, `AstroParty2/docs/migration_baseline.md`).
 - [x] MOV-01 Ship scene & stats; MOV-02 acceleration/drag/rotate; MOV-03 wrap/wall; MOV-04 InputCommand and double tap; MOV-05 Dash + cooldown; MOV-06 render FPS test.
 - [x] MAT-01 MatchConfig/PlayerSlot validation; MAT-02 human provider and minimal bot; MAT-03 projectile + health; MAT-04 combat resolver batch; MAT-05 lifecycle state machine; MAT-06 FFA rule, score idempotence; MAT-07 world generation reset; MAT-08 pause/resume/restart; MAT-09 basic HUD & result; MAT-10 lobby.
-- WPN-01 WeaponData; WPN-02 ammo/refill/recoil; WPN-03 pickup spawn/arbitration; WPN-04 beam ray/telegraph; WPN-05 orbit hit cooldown; WPN-06 mine fuse/radius; WPN-07 flip/status expiry; WPN-08 4 ship data, shield; WPN-09 ownership/faction and hit regression.
+- [x] WPN-01 WeaponData; WPN-02 ammo/refill/recoil; WPN-03 pickup spawn/arbitration; WPN-04 beam ray/telegraph; WPN-05 orbit hit cooldown; WPN-06 mine fuse/radius; WPN-07 flip/status expiry; WPN-08 4 ship data, shield; WPN-09 ownership/faction and hit regression.
 - MAP-01 Arena contract; MAP-02 3 arena scenes; MAP-03 safe spawn and distances; EVT-01 event schedule; EVT-02 debris; EVT-03 portals; EVT-04 flux; EVT-05 supply; EVT-06 overcharge; EVT-07 pressure; EVT-08 cleanup/caps and warning.
 - AI-01 public snapshot; AI-02 threat evaluation; AI-03 FSM/hysteresis; AI-04 bot command generation and aim; AI-05 difficulty data; AI-06 Training; IN-01 gamepad mapping; IN-02 disconnect/reassign; IN-03 binding conflicts/ghosting manual.
 - TEAM-01 team assign; TEAM-02 friendly fire; TEAM-03 team result/HUD.
@@ -344,7 +344,9 @@ Không chạy command trên bản cũ; đây là lệnh thiết kế khi Godot p
 
 ## 10. Rủi ro và phương án
 
-**Phase 2 / 0.2.0.** Đã kiểm thử MAT-01 đến MAT-10 bằng Godot 4.3. Báo cáo trong `AstroParty2/docs/PHASE_2_QA.md` ghi rõ phạm vi T01–T23, phép đo hiệu năng, rủi ro và các bước kiểm tra phần cứng còn lại. Chưa chuyển sang Phase 3.
+**Phase 3 / 0.3.0.** Đã kiểm thử WPN-01 đến WPN-09. Xem AstroParty2/docs/PHASE_3_QA.md về thông số, regression, kiểm tra bản xuất và các giới hạn còn lại.
+
+**Phase 2 / 0.2.0.** Đã kiểm thử MAT-01 đến MAT-10 bằng Godot 4.3. Báo cáo trong `AstroParty2/docs/PHASE_2_QA.md` ghi rõ phạm vi T01–T23, phép đo hiệu năng, rủi ro và các bước kiểm tra phần cứng còn lại. Phase 3 đã triển khai ở bản 0.3.0.
 | Rủi ro | Biện pháp |
 |---|---|
 | Scope creep | 1.0 gate; boss/Survival chỉ sau FFA/Team; roguelite/online postponed |
