@@ -1,6 +1,6 @@
 extends RefCounted
 
-enum { EMPTY, KEYBOARD, BOT, PAD }
+enum { EMPTY, KEYBOARD, BOT, PAD, DUMMY }
 var slot_id: int
 var controller_type: int
 var device_id: int

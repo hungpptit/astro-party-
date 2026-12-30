@@ -20,6 +20,9 @@ func _ready() -> void:
 	Input.joy_connection_changed.connect(connection)
 
 func connection(device: int, connected: bool) -> void:
+	if state == State.PAUSED and connected and not missing.has(device):
+		changed.emit()
+		return
 	if state == State.LOBBY:
 		changed.emit()
 		return
@@ -100,8 +103,24 @@ func resume_game() -> void:
 		state = State.RESUMING
 		changed.emit()
 
+func reassign(device: int,pads: Array = Input.get_connected_joypads()) -> bool:
+	if state != State.PAUSED or device not in pads or missing.is_empty():
+		return false
+	for s in board.config.slots:
+		if s.controller_type == Slot.PAD and s.device_id == device:
+			return false
+	for i in board.config.slots.size():
+		var s = board.config.slots[i]
+		if s.controller_type == Slot.PAD and missing.has(s.device_id):
+			missing.erase(s.device_id)
+			s.device_id = device
+			world.pilots[i] = World.Pilot.new(s.slot_id,s.bind_profile,device)
+			changed.emit()
+			return true
+	return false
+
 func replace_missing() -> void:
-	if state != State.PAUSED:
+	if state != State.PAUSED or board.config.mode_id == &"training":
 		return
 	for i in board.config.slots.size():
 		var slot = board.config.slots[i]

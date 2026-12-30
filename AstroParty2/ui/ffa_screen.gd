@@ -38,6 +38,47 @@ var choices := [0,1,2,2]
 var ready_slots := [true,true,false,false]
 var pads := [-1,-1,-1,-1]
 const Arenas = Controller.World.Arenas
+const LEVELS := [&"easy",&"normal",&"hard"]
+var levels := [1,1,1,1]
+var training := false
+var dummy := true
+var saved_setup := []
+
+func switch_mode() -> void:
+	training = not training
+	if training:
+		saved_setup = [choices,pads,ready_slots,event_choice]
+		choices = [0,2,2,2]
+		pads = [-1,-1,-1,-1]
+		ready_slots = [true,false,false,false]
+		event_choice = 0
+	else:
+		choices = saved_setup[0]
+		pads = saved_setup[1]
+		ready_slots = saved_setup[2]
+		event_choice = saved_setup[3]
+	warning = ""
+	refresh()
+	buttons[-2].grab_focus()
+
+func toggle_dummy() -> void:
+	dummy = not dummy
+	refresh()
+
+func difficulty(i: int) -> void:
+	levels[i] = (levels[i]+1)%LEVELS.size()
+	refresh()
+
+func spare_pad() -> int:
+	var pads_in_use := []
+	for s in game.board.config.slots:
+		if s.controller_type == Slot.PAD:
+			pads_in_use.append(s.device_id)
+	for device in Input.get_connected_joypads():
+		if device not in pads_in_use:
+			return device
+	return -1
+
 var map_choice := 0
 var event_choice := 1
 const EVENT_OPTIONS := ["OFF","MILD","STRONG"]
@@ -59,6 +100,7 @@ func _ready() -> void:
 
 func settings() -> Config:
 	var cfg := Config.new()
+	cfg.mode_id = &"training" if training else &"ffa"
 	cfg.map_id = Arenas.NAMES.keys()[map_choice]
 	cfg.events_enabled = event_choice != 0
 	cfg.event_intensity = &"strong" if event_choice == 2 else &"mild"
@@ -68,19 +110,28 @@ func settings() -> Config:
 		var kind: int = [Slot.KEYBOARD,Slot.BOT,Slot.EMPTY,Slot.PAD][choices[i]]
 		var slot := Slot.new(i+1,kind,pads[i])
 		slot.ship_id = Catalog.SHIPS.keys()[hulls[i]]
+		slot.difficulty = LEVELS[levels[i]]
 		slot.ready = ready_slots[i]
 		cfg.slots.append(slot)
+	if training and dummy:
+		var target := Slot.new(2,Slot.DUMMY)
+		target.ship_id = Catalog.SHIPS.keys()[hulls[1]]
+		cfg.slots.append(target)
 	return cfg
 
 func cycle(i: int) -> void:
 	var devices := Input.get_connected_joypads()
 	var current: int = choices[i]
-	if current == 3 and devices.has(pads[i]) and devices.find(pads[i])+1 < devices.size():
+	if training:
+		var next := devices.find(pads[i])+1
+		pads[i] = devices[next] if next < devices.size() else -1
+		choices[i] = 3 if pads[i]>=0 else 0
+	elif current == 3 and devices.has(pads[i]) and devices.find(pads[i])+1 < devices.size():
 		pads[i] = devices[devices.find(pads[i])+1]
 	else:
 		choices[i] = (current+1) % (3 if devices.is_empty() else 4) if current != 3 else 0
 		pads[i] = devices[0] if choices[i] == 3 else -1
-	ready_slots[i] = choices[i] == 1
+	ready_slots[i] = training or choices[i] == 1
 	warning = ""
 	refresh()
 
@@ -91,7 +142,7 @@ func toggle(i: int) -> void:
 
 func change_hull(i: int) -> void:
 	hulls[i] = (hulls[i]+1) % Catalog.SHIPS.size()
-	if choices[i] != 1:
+	if choices[i] != 1 and not training:
 		ready_slots[i] = false
 	warning = ""
 	refresh()
@@ -171,25 +222,38 @@ func refresh() -> void:
 		button("Confirm",Rect2(975,590,320,76),accept,COLORS[1],true)
 	elif game.state == State.LOBBY:
 		for i in 4:
+			if training and i>0:
+				continue
 			var x := 137 + 426*i
 			var mode: String = NAMES[choices[i]] if choices[i] != 3 else "PAD %d" % pads[i]
 			button(mode+"    ›",Rect2(x,578,368,58),cycle.bind(i),COLORS[i])
 			if choices[i] in [0,3]:
 				button("READY" if ready_slots[i] else "CLICK TO READY",Rect2(x,652,368,58),toggle.bind(i),COLORS[i],ready_slots[i])
 		for i in 4:
-			if choices[i] != 2:
+			if choices[i] != 2 or (training and dummy and i==1):
 				var id: StringName = Catalog.SHIPS.keys()[hulls[i]]
 				button(String(id).capitalize()+"    ›",Rect2(137+426*i,410,368,58),change_hull.bind(i),COLORS[i])
+		if training:
+			button("DUMMY   /   "+("ON" if dummy else "OFF"),Rect2(563,578,368,58),toggle_dummy,COLORS[1])
+		else:
+			for i in 4:
+				if choices[i] == 1:
+					button("AI   /   "+String(LEVELS[levels[i]]).to_upper(),Rect2(137+426*i,652,368,58),difficulty.bind(i),COLORS[i])
+		button("FREE FOR ALL" if training else "TRAINING",Rect2(1250,82,340,60),switch_mode)
 		button("MAP  /  "+Arenas.NAMES.values()[map_choice],Rect2(112,810,412,84),switch_map)
 		button("EVENTS  /  "+EVENT_OPTIONS[event_choice],Rect2(548,810,370,84),switch_events)
 		guide_button = button("COMPARE SHIPS",Rect2(942,810,410,84),toggle_guide)
-		button("START MATCH    ›",Rect2(1376,810,432,84),launch,CYAN,true)
+		button("START TRAINING" if training else "START MATCH    ›",Rect2(1376,810,432,84),launch,CYAN,true)
 		button("EXIT",Rect2(1620,82,188,60),ask.bind("Exit game"))
 	elif game.state == State.PAUSED:
 		if game.missing.is_empty():
 			button("Resume",Rect2(696,444,528,74),game.resume_game,CYAN,true)
 		else:
-			button("Replace disconnected pads with bots",Rect2(660,444,600,74),game.replace_missing,CYAN,true)
+			if game.board.config.mode_id != &"training":
+				button("Use bots",Rect2(696,444,528,74),game.replace_missing,CYAN,true)
+			var spare := spare_pad()
+			if spare >= 0:
+				button("Assign PAD %d" % spare,Rect2(696,540,528,74),game.reassign.bind(spare))
 		if game.previous != State.ROUND_RESULT and game.missing.is_empty():
 			button("Restart round",Rect2(696,540,528,74),ask.bind("Restart round"))
 		button("Return to lobby",Rect2(696,636,528,74),ask.bind("Return to lobby"))
@@ -251,17 +315,21 @@ func lobby_art() -> void:
 	for r in [415,493,545]:
 		draw_arc(Vector2(1450,90),r,0,TAU,120,Color("1b3050"),2,true)
 	line_at(112,104,900,"ASTRO PARTY     /     LOCAL ARENA",26,CYAN,HORIZONTAL_ALIGNMENT_LEFT)
-	line_at(108,210,980,"Free for all",82,WHITE,HORIZONTAL_ALIGNMENT_LEFT)
-	line_at(810,200,990,"FIRST TO 5      /      90 SECONDS      /      12 ROUND LIMIT",26,DIM,HORIZONTAL_ALIGNMENT_RIGHT)
+	line_at(108,210,980,"Training" if training else "Free for all",82,WHITE,HORIZONTAL_ALIGNMENT_LEFT)
+	line_at(810,200,990,"SOLO    /    UNTIMED    /    ESC TO PAUSE" if training else "FIRST TO 5      /      90 SECONDS      /      12 ROUND LIMIT",26,DIM,HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in 4:
 		var x := 112+426*i
-		var c: Color = DIM if choices[i] == 2 else COLORS[i]
+		if training and i>=2:
+			continue
+		var target := training and i==1
+		var empty: bool = choices[i] == 2 and not (target and dummy)
+		var c: Color = DIM if empty else COLORS[i]
 		panel(Rect2(x,260,418,504))
 		draw_rect(Rect2(x,260,418,5),c)
 		line_at(x+18,348,84,"P%d" % (i+1),35,c)
 		var center := Vector2(x+209,335)
 		draw_arc(center,55,0,TAU,48,Color(c,0.25),2,true)
-		if choices[i] == 2:
+		if empty:
 			line_at(x,352,418,"+",48,c)
 		else:
 			draw_set_transform(center,0)
@@ -269,15 +337,32 @@ func lobby_art() -> void:
 			draw_set_transform(Vector2.ZERO)
 			draw_circle(center,7,INK)
 		var hint: String = [KEYS[i],"AUTO PILOT","OPEN SLOT","LB   /   A"][choices[i]]
-		line_at(x,746,418,hint,21,WHITE)
-		if choices[i] != 2:
+		line_at(x,746,418,"STATIONARY TARGET" if target else hint,21,WHITE)
+		if not empty:
 			var stats = Catalog.SHIPS.values()[hulls[i]]
 			line_at(x+296,346,118,"%d HP" % stats.hp,21,c)
 			var details := ship_details(stats)
 			line_at(x,508,418,details[0],22,WHITE)
 			line_at(x,544,418,details[1],21,DIM)
-		if choices[i] in [1,2]:
-			line_at(x,690,418,"READY" if choices[i]==1 else "CLICK EMPTY TO JOIN",22,c)
+		if empty and not training:
+			line_at(x,690,418,"CLICK EMPTY TO JOIN",22,c)
+	if training:
+		panel(Rect2(964,260,844,504))
+		draw_rect(Rect2(964,260,844,5),CYAN)
+		line_at(1012,340,740,"Practice controls",36,WHITE,HORIZONTAL_ALIGNMENT_LEFT)
+		var pad: bool = choices[0]==3
+		var hints := [
+			["Turn", "Hold LB" if pad else "Hold 1"],
+			["Dash", "Double-tap LB" if pad else "Double-tap 1"],
+			["Fire or use power", "Tap A" if pad else "Tap 2"],
+			["Reset practice", "Esc   /   Restart round"]
+		]
+		for i in hints.size():
+			var y := 420+i*70
+			draw_line(Vector2(1012,y-42),Vector2(1760,y-42),Color("30415d"))
+			line_at(1012,y,340,hints[i][0],25,DIM,HORIZONTAL_ALIGNMENT_LEFT)
+			line_at(1350,y,410,hints[i][1],25,CYAN,HORIZONTAL_ALIGNMENT_RIGHT)
+		line_at(1012,716,740,"Ships respawn automatically. No score or time limit.",24,WHITE)
 	line_at(100,976,1720,"Hold turn to steer     •     Double-tap to dash     •     Tap fire to shoot" if warning.is_empty() else warning,27,DIM if warning.is_empty() else COLORS[1])
 
 func draw_guide() -> void:
@@ -320,7 +405,7 @@ func draw_match() -> void:
 	var board := game.board
 	var seconds := ceili((board.config.round_duration*60-world.tick)/60.0)
 	var title := "R%02d  %02d:%02d" % [game.round_id,seconds/60,seconds%60]
-	line_at(730,66,460,title,30)
+	line_at(730,66,460,"TRAINING" if training else title,30)
 	if world.debug:
 		var info := "SEED %d    /    ROUND SEED %d    /    TICK %d    /    %d FPS" % [
 			board.config.match_seed,world.round_seed,world.tick,Engine.get_frames_per_second()]
@@ -337,7 +422,11 @@ func draw_match() -> void:
 		var main_alpha := 0.28 if main_occ else 1.0
 		panel(area,Color(INK,0.22 if main_occ else 0.88),Color("30415d",main_alpha))
 		var tag := "BOT" if slot.controller_type == Slot.BOT else "PILOT"
-		line_at(x+14,50,360,"P%d   %s     %d HP       %d / 5" % [id,tag,ship.health.hp,board.scores[id]],23,Color(c,main_alpha))
+		if training:
+			tag = "DUMMY" if slot.controller_type == Slot.DUMMY else "PILOT"
+			line_at(x+14,50,360,"%s     %d HP" % [tag,ship.health.hp],23,Color(c,main_alpha))
+		else:
+			line_at(x+14,50,360,"P%d   %s     %d HP       %d / 5" % [id,tag,ship.health.hp,board.scores[id]],23,Color(c,main_alpha))
 		draw_rect(Rect2(x+20,61,350,5),Color("293b57",main_alpha))
 		draw_rect(Rect2(x+20,61,350.0*ship.health.hp/ship.stats.hp,5),Color(c,main_alpha))
 		var text := "OUT"
@@ -347,7 +436,7 @@ func draw_match() -> void:
 			text = ("AMMO  %d / 2  ⚡     DASH  %s" if overcharged else "AMMO  %d / 2       DASH  %s") % [ship.cannon.ammo,cd]
 			if overcharged:
 				ammo_color = Color("ffd852",main_alpha)
-		line_at(x,98,390,text,21,ammo_color)
+		line_at(x,98,390,"TARGET" if slot.controller_type == Slot.DUMMY else text,21,ammo_color)
 		var status := PackedStringArray()
 		if ship.health.shield > 0:
 			status.append("SHIELD %d" % ship.health.shield)
@@ -361,7 +450,7 @@ func draw_match() -> void:
 			var status_alpha := 0.28 if status_occ else 1.0
 			panel(status_area,Color(INK,0.22 if status_occ else 1.0),Color("30415d",status_alpha))
 			line_at(x,144,390,"  |  ".join(status),18,Color(CYAN,status_alpha))
-	line_at(0,1047,1920,"ESC    PAUSE       /       "+Arenas.NAMES[world.arena.arena_id]+"      /      FIRST TO 5",22,DIM)
+	line_at(0,1047,1920,"ESC    PAUSE       /       "+Arenas.NAMES[world.arena.arena_id]+("      /      TRAINING" if training else "      /      FIRST TO 5"),22,DIM)
 	if game.state in [State.COUNTDOWN,State.RESUMING]:
 		line_at(0,534,1920,"READY" if game.state==State.RESUMING else str(ceili(game.delay/60.0)),82,CYAN)
 	if game.state == State.PAUSED:

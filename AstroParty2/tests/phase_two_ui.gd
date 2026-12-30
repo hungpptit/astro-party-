@@ -176,6 +176,24 @@ func run(main: Node) -> void:
 	click(ui.buttons[1])
 	await process_frame
 	check(game.state == State.LOBBY and game.world == null,"Return lobby")
+	for button in ui.buttons:
+		if button.text == "TRAINING":
+			click(button)
+			break
+	await process_frame
+	check(ui.training,"Enter training lobby")
+	check(ui.buttons[-2].has_focus(),"Focus start after switching modes")
+	await shot("training")
+	for button in ui.buttons:
+		if button.text.begins_with("DUMMY"):
+			click(button)
+			break
+	await process_frame
+	check(not ui.dummy,"Toggle dummy")
+	click(ui.buttons[-2])
+	await process_frame
+	check(game.state==State.COUNTDOWN and game.world.ships.size()==1,"Launch practice")
+	await shot("practice")
 	print("UI ",DisplayServer.window_get_size()," failures=",failed)
 	quit(1 if failed else 0)
 

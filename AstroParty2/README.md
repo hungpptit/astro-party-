@@ -8,7 +8,15 @@ Phiên bản tái thiết kế trên **Godot 4.3-stable (Standard GDScript)** t�
 - **Độ phân giải logic:** `1920 × 1080` (`canvas_items`, aspect `keep`)
 - **Physics Tick:** `60 Hz`
 
-## Phase 4 — Arena & Events 0.4.0 (logic)
+## Phase 5 — Bot & Training 0.5.0
+
+- Trong FFA, bấm nút **AI** trên từng ô BOT để chuyển Easy, Normal, Hard. Chu kỳ suy nghĩ lần lượt là 300, 180 và 100 ms. Hard dự đoán tối đa 0,35 giây. Bot dùng cùng InputCommand, giới hạn đạn và dash với người chơi.
+- Bấm **TRAINING** ở đầu lobby. Chọn tàu P1, bật hoặc tắt **DUMMY**, chọn sân rồi bắt đầu. Tập tự do không tính điểm, tàu bị hạ sẽ hồi sinh khi có chỗ an toàn. **Esc → Restart round** để tập lại. **Return to lobby → FREE FOR ALL** khôi phục các ô FFA trước đó.
+- Tay cầm dùng LB để xoay, nhấn LB hai lần trong 250 ms để dash và A để bắn. Khi ngắt kết nối, cắm lại cùng thiết bị hoặc dùng **Assign PAD** để gán thiết bị rảnh cho ô mất kết nối đầu tiên. **Use bots** thay các ô còn thiếu trong FFA.
+- Chạy `godot --headless --fixed-fps 60 --script res://tests/phase_five.gd` hoặc `./tools/check_phase_two.ps1 -Godot <đường-dẫn-Godot-console> -Graphics -Exclusive` cho toàn bộ bộ kiểm thử.
+- Kiểm tra trên phần cứng thật bằng cách lên trận hỗn hợp bàn phím và tay cầm, giữ xoay đồng thời và nhấn bắn từng ô. Kiểm tra mất phím khi giữ nhiều phím, rút tay cầm trong countdown và khi đang chơi, thử gán lại rồi resume. Mô phỏng input không kiểm tra được ghosting hay driver USB.
+
+## Phase 4 — Arena & Events
 
 Trong lobby, **MAP** chọn Aurora Ring, Debris Foundry, Rift Basin hoặc Random. **EVENTS** chọn Off, Mild hoặc Strong. Xem [quy ước tích hợp đồ họa và kiểm thử T14–T16](docs/PHASE_4_HANDOFF.md).
 
