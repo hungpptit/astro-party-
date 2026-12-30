@@ -1,0 +1,20 @@
+# Godot 4
+.godot/
+*.translation
+
+# Build & exports
+build/
+export_credentials.cfg
+
+# Python legacy / IDE / OS
+__pycache__/
+*.pyc
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Debug & logs
+*.tmp
+*.log
+local_debug_*.csv

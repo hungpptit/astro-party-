@@ -1,0 +1,49 @@
+extends Node
+
+@onready var status_label: Label = $SmokeUI/MarginContainer/VBoxContainer/StatusLabel
+@onready var input_label: Label = $SmokeUI/MarginContainer/VBoxContainer/InputLabel
+
+const REQUIRED_ACTIONS: Array[StringName] = [
+	&"p1_turn", &"p1_fire",
+	&"p2_turn", &"p2_fire",
+	&"p3_turn", &"p3_fire",
+	&"p4_turn", &"p4_fire",
+	&"pause",
+]
+
+
+func _ready() -> void:
+	var missing_actions: Array[String] = []
+	for action_name: StringName in REQUIRED_ACTIONS:
+		if not InputMap.has_action(action_name):
+			missing_actions.append(String(action_name))
+
+	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
+	var renderer_name: String = RenderingServer.get_current_rendering_method()
+	var action_status: String = "OK (%d actions)" % REQUIRED_ACTIONS.size()
+	if not missing_actions.is_empty():
+		action_status = "MISSING: %s" % ", ".join(missing_actions)
+
+	status_label.text = (
+		"AstroParty2 — Phase 0 Foundation Smoke Test\n"
+		+ "Viewport: %dx%d | Physics: %d Hz | Renderer: %s\n"
+		+ "InputMap: %s"
+	) % [
+		int(viewport_size.x),
+		int(viewport_size.y),
+		Engine.physics_ticks_per_second,
+		renderer_name,
+		action_status,
+	]
+
+
+func _process(_delta: float) -> void:
+	var pressed_actions: Array[String] = []
+	for action_name: StringName in REQUIRED_ACTIONS:
+		if Input.is_action_pressed(action_name):
+			pressed_actions.append(String(action_name))
+
+	if pressed_actions.is_empty():
+		input_label.text = "Active Inputs: (none — press 1/2, V/B, Left/Right, Numpad 8/9, or ESC)"
+	else:
+		input_label.text = "Active Inputs: %s" % ", ".join(pressed_actions)
