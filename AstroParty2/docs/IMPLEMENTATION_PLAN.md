@@ -279,7 +279,7 @@ Asset manifest cột: asset_id,path,type,author,source,license,attribution,dimen
 | 4 — ARENA & EVENTS *(Đã kiểm thử logic + Art/VFX 0.4.0)* | P3; 3 map nguyên bản, map compatibility, safe spawn, 6 events, seeded RNG, hazard warning | 3 map pass, seed lặp lịch chọn trong cùng version, không trùng event ngay, spawn an toàn, event reset và caps | 2 tuần |
 | 5 — BOT & TRAINING *(0.5.0, T17 đạt, chờ kiểm tra thiết bị thật)* | P2/P4; perception/FSM, E/N/H, threat, mixed gamepad, controller hotplug, Training dummy | bot chơi hợp lệ cùng input, qua wrap/closed map, không hack cooldown; 3 cấp có khác biệt, solo và 4 người test | 2 tuần |
 | 6 — TEAM BATTLE *(0.6.0, logic + UI 2v2 đã kiểm thử, chờ Codex kiểm tra chéo cuối)* | P3/P5; team assignment, friendly-fire filters, Team rule, HUD/team result | đủ 2v2, win/loss/draw và cap, đồng đội không bị đạn/skill tấn công, bot fill và team UI | 1 tuần |
-| 7 — PVE | P4/P5; 3 enemy AI, wave director, revive, Survival; Boss phase FSM và HP scaling, telegraphs | clear/loss 10 waves, wave timer, không revive toàn đội chết; boss 3 phase, timeout và death race đúng; 1–4 allied slots | 2–3 tuần |
+| 7 — PVE *(0.7.0, lõi 7A/7B + UI/VFX/tạo hình + test PvE đã kiểm thử, chờ Codex kiểm tra chéo cuối)* | P4/P5; 3 enemy AI, wave director, revive, Survival; Boss phase FSM và HP scaling, telegraphs | clear/loss 10 waves, wave timer, không revive toàn đội chết; boss 3 phase, timeout và death race đúng; 1–4 allied slots | 2–3 tuần |
 | 8 — POLISH | P2–7; asset production, VFX, audio buses/voice cap, full UX, remap, settings save, resize, reduced motion, localization | toàn pipeline asset license; HUD/menus đọc tốt 720p/1080p; audio pause/volume, corrupt save recovery, keyboard/gamepad navigation | 2–3 tuần |
 | 9 — QA & RELEASE | tất cả gate; profiling, full regression, Windows clean install, package, credits, changelog | tất cả mode pass accept, zero known P0/P1 blocker, FPS đo có báo cáo; zip Windows x64 chạy không cần Godot editor | 1–2 tuần |
 
@@ -301,7 +301,9 @@ Mỗi ticket phải có PR nhỏ, scenario test và cập nhật docs nếu đ�
 - [x] TEAM-01 chia đội và điền bot, TEAM-02 lọc sát thương đồng đội, TEAM-03 luật và dữ liệu kết quả. Test phase_six.gd đạt 172/172.
 - [x] Gemini làm lobby, HUD, kết quả 2v2 và test giao diện (`phase_six_ui.gd` pass tại 720p, 1680×720, 1080p; đã kiểm thử hồi quy Phase 0–6 và duyệt ảnh).
 - [ ] Codex kiểm tra chéo sau tích hợp theo AstroParty2/docs/PHASE_6_HANDOFF.md.
-- PVE-01 Scout; PVE-02 Chaser; PVE-03 Turret; PVE-04 wave budget/safe spawn; PVE-05 revive and timeout; BOSS-01 scaling/HP; BOSS-02 3 patterns/telegraphs; BOSS-03 phase transition/clear; BOSS-04 minion cap/boss tie.
+- [x] Lõi Codex · PVE-01 Scout; PVE-02 Chaser; PVE-03 Turret; PVE-04 wave budget/safe spawn; PVE-05 revive and timeout; BOSS-01 scaling/HP; BOSS-02 3 patterns/telegraphs; BOSS-03 phase transition/clear; BOSS-04 minion cap/boss tie.
+- [x] Gemini kiểm tra chéo T18/T19 (`phase_seven.gd -- --playthroughs` đạt 233/233), hoàn thành lobby PvE, HUD, tạo hình 3 quái + Boss 3 phase, phân biệt đạn địch, telegraph có chắn tường/wrap, VFX và kiểm thử `phase_seven_ui.gd` qua 720p/1680×720/1080p (`avg 133.0 FPS`, `p95 10.12 ms`, 0 failures). Xem `AstroParty2/docs/PHASE_7_QA.md`.
+- [ ] Codex kiểm tra lại bản tích hợp Phase 7 và đánh giá cân bằng Survival wave 6–10 theo `AstroParty2/docs/PHASE_7_HANDOFF.md`.
 - UX-01 full main/lobby; UX-02 controls/setting; UX-03 HUD layouts/slot symbols; UX-04 result stats; UX-05 settings persisted; UX-06 accessibility; UX-07 gamepad menus; UX-08 VN/EN text; AUD-01 bus and preload; AUD-02 warnings/voice cap; ART-01 manifest audit.
 - QA-01 unit runner; QA-02 integration scenarios; QA-03 stress; QA-04 20 rematch; QA-05 Windows device/display matrix; REL-01 export profile/version; REL-02 clean machine smoke; REL-03 credits/license/readme/changelog; REL-04 package + checksum/release.
 

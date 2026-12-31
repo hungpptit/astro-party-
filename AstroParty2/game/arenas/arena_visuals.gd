@@ -58,6 +58,11 @@ var shockwaves: Array[Dictionary] = []
 var supply_flashes: Array[Dictionary] = []
 var rock_polys: Array[PackedVector2Array] = []
 var emit_acc := 0.0
+var tracked_enemies := {}
+var tracked_allies := {}
+var tracked_pve_wave := 0
+var tracked_pve_phase := 0
+var pve_snap := {}
 
 
 func _init() -> void:
@@ -148,6 +153,9 @@ func _exit_tree() -> void:
 	shockwaves.clear()
 	tracked_rocks.clear()
 	supply_flashes.clear()
+	tracked_enemies.clear()
+	tracked_allies.clear()
+	pve_snap.clear()
 
 
 func _on_arena_changed(new_arena: Arena) -> void:
@@ -176,6 +184,11 @@ func reset_round() -> void:
 	shockwaves.clear()
 	tracked_rocks.clear()
 	supply_flashes.clear()
+	tracked_enemies.clear()
+	tracked_allies.clear()
+	tracked_pve_wave = 0
+	tracked_pve_phase = 0
+	pve_snap.clear()
 	emit_acc = 0.0
 	if director != null:
 		tracked_generation = director.generation
@@ -303,6 +316,7 @@ func _process(dt: float) -> void:
 		reset_round()
 
 	var paused := _is_paused()
+	pve_snap = world.pve.snapshot(world.tick) if world.pve != null else {}
 	if not paused:
 		anim_time += dt
 		_step_fx(dt)
@@ -361,6 +375,7 @@ func _step_fx(dt: float) -> void:
 				_emit_burst(last_pos, 14, 90.0, 260.0, Color("ff9e42"), 3.8, 0.42)
 			tracked_rocks.erase(old_id)
 
+	_step_pve_fx(do_emit)
 	if not do_emit:
 		return
 
@@ -426,6 +441,347 @@ func _draw() -> void:
 			_draw_aurora_ring()
 
 	_draw_event_underlay()
+	_draw_pve_underlay()
+
+
+func _step_pve_fx(do_emit: bool) -> void:
+	if world == null or world.pve == null or pve_snap.is_empty():
+		tracked_enemies.clear()
+		tracked_allies.clear()
+		tracked_pve_wave = 0
+		tracked_pve_phase = 0
+		return
+	var wave_num := int(pve_snap.get("wave", 0))
+	if wave_num > tracked_pve_wave and tracked_pve_wave > 0:
+		_add_shockwave(SIZE * 0.5, 48.0, 760.0, 0.55, Color("3ef5b8"), 3.5)
+	tracked_pve_wave = wave_num
+
+	var phase_num := int(pve_snap.get("phase", 0))
+	var boss_d: Dictionary = pve_snap.get("boss", {})
+	if phase_num > tracked_pve_phase and tracked_pve_phase > 0 and not boss_d.is_empty():
+		var bpos: Vector2 = boss_d.pos
+		var pcol := Color("e056ff") if phase_num == 2 else Color("ff4757")
+		_add_shockwave(bpos, 40.0, 260.0, 0.58, pcol, 5.5)
+		_add_shockwave(bpos, 24.0, 150.0, 0.42, Color("fff0a8"), 3.0)
+		_emit_burst(bpos, 18, 95.0, 260.0, pcol, 3.8, 0.52)
+	tracked_pve_phase = phase_num
+
+	# Track allied revives
+	for ship in world.ships:
+		var alive_now: bool = ship.health.hp > 0
+		var sid := int(ship.get_instance_id())
+		if tracked_allies.has(sid) and not bool(tracked_allies[sid]) and alive_now:
+			_add_shockwave(ship.position, 14.0, 88.0, 0.48, Color("3ef5b8"), 4.0)
+			_emit_burst(ship.position, 10, 60.0, 170.0, Color("3ef5b8"), 2.8, 0.42)
+		tracked_allies[sid] = alive_now
+
+	# Track enemy spawns, deaths & thruster embers
+	var seen := {}
+	var enemies_arr: Array = pve_snap.get("enemies", [])
+	for e in enemies_arr:
+		var id := int(e.id)
+		seen[id] = e
+		var epos: Vector2 = e.pos
+		var kind: StringName = e.kind
+		var col := _enemy_color(kind, phase_num)
+		if not tracked_enemies.has(id) and world.tick > 1:
+			_add_shockwave(epos, 54.0 if kind != &"warden" else 110.0, float(e.radius), 0.36, col, 3.2)
+			_emit_burst(epos, 8 if kind != &"warden" else 14, 45.0, 150.0, col, 2.8, 0.34)
+		elif do_emit and kind in [&"scout", &"chaser"] and particles.size() < MAX_PARTICLES:
+			var vel: Vector2 = e.velocity
+			if vel.length_squared() > 400.0:
+				var exhaust := epos - vel.normalized() * (float(e.radius) * 0.78)
+				_add_particle(exhaust + Vector2(vrng.randf_range(-4.0, 4.0), vrng.randf_range(-4.0, 4.0)), -vel * 0.25, 2.4, 0.24, col)
+
+	var ended_now := bool(pve_snap.get("finished", false))
+	var in_rest := int(pve_snap.get("rest", 0)) > 0
+	if not ended_now and not in_rest:
+		for prev_id in tracked_enemies:
+			if not seen.has(prev_id):
+				var old_e: Dictionary = tracked_enemies[prev_id]
+				var pos: Vector2 = old_e.pos
+				var k: StringName = old_e.kind
+				var ec := _enemy_color(k, phase_num)
+				var end_r := 190.0 if k == &"warden" else (96.0 if k == &"turret" else (74.0 if k == &"chaser" else 58.0))
+				var burst := 24 if k == &"warden" else (14 if k == &"turret" else (11 if k == &"chaser" else 8))
+				_add_shockwave(pos, 14.0, end_r, 0.45 if k != &"warden" else 0.68, ec, 4.0 if k != &"warden" else 6.0)
+				_emit_burst(pos, burst, 65.0, 220.0 if k != &"warden" else 310.0, ec, 3.2, 0.44)
+	tracked_enemies = seen
+
+
+func _enemy_color(kind: StringName, phase_num: int) -> Color:
+	match kind:
+		&"scout": return Color("ff5e7e")
+		&"chaser": return Color("ff8c38")
+		&"turret": return Color("b47bff")
+		&"warden":
+			if phase_num >= 3:
+				return Color("ff4757")
+			if phase_num == 2:
+				return Color("e056ff")
+			return Color("ff9e42")
+	return WARN_AMBER
+
+
+func _cast_ray(origin: Vector2, angle: float, max_dist: float, wraps: bool, obstacles: Array) -> Dictionary:
+	var dir := Vector2.from_angle(angle)
+	var stop_t := max_dist
+	var hit_boundary := false
+	for axis in 2:
+		if absf(dir[axis]) > 0.00001:
+			var boundary := SIZE[axis] if dir[axis] > 0.0 else 0.0
+			var t := (boundary - origin[axis]) / dir[axis]
+			if t >= 0.0 and t < stop_t:
+				stop_t = t
+				hit_boundary = true
+	var hit_obs := false
+	for rect: Rect2 in obstacles:
+		var box := rect.grow(5.0)
+		var enter := 0.0
+		var leave := 1.0
+		var end_pt := origin + dir * stop_t
+		for axis in 2:
+			var d := end_pt[axis] - origin[axis]
+			if is_zero_approx(d):
+				if origin[axis] < box.position[axis] or origin[axis] > box.end[axis]:
+					leave = -1.0
+				continue
+			var lo := (box.position[axis] - origin[axis]) / d
+			var hi := (box.end[axis] - origin[axis]) / d
+			enter = maxf(enter, minf(lo, hi))
+			leave = minf(leave, maxf(lo, hi))
+		if enter <= leave and enter >= 0.0 and enter < 1.0:
+			stop_t *= enter
+			hit_obs = true
+			hit_boundary = false
+	var exit_pt := origin + dir * stop_t
+	return {"from": origin, "to": exit_pt, "len": stop_t, "wrapped": hit_boundary and not hit_obs and wraps}
+
+
+func _trace_telegraph_ray(origin: Vector2, angle: float, max_dist: float, wraps: bool, obstacles: Array) -> Array:
+	var segs := []
+	var first := _cast_ray(origin, angle, max_dist, wraps, obstacles)
+	segs.append([first.from, first.to])
+	var rem := max_dist - float(first.len)
+	if bool(first.wrapped) and rem > 8.0:
+		var dir := Vector2.from_angle(angle)
+		var next_origin := (Vector2(first.to) + dir * 2.0).posmodv(SIZE)
+		var second := _cast_ray(next_origin, angle, rem, false, obstacles)
+		if float(second.len) > 4.0:
+			segs.append([second.from, second.to])
+	return segs
+
+
+func _draw_telegraph_block(info: Dictionary, active_pattern: bool) -> void:
+	if info.is_empty():
+		return
+	var kind: StringName = info.get("kind", &"")
+	var obstacles: Array = arena.obstacles if is_instance_valid(arena) else []
+	var wraps: bool = arena.wraps if is_instance_valid(arena) else false
+	var remain := maxi(0, (int(info.get("next", 0)) if active_pattern else int(info.get("fire", 0))) - int(world.tick))
+	var span := maxf(1.0, float(info.get("interval", 9)) if active_pattern else float(int(info.get("fire", 1)) - int(info.get("start", 0))))
+	var prog := clampf(1.0 - float(remain) / span, 0.0, 1.0)
+	var urgent := active_pattern or remain <= 18
+	var pulse := 0.72 + 0.28 * sin(anim_time * (20.0 if urgent else 10.0))
+
+	if kind == &"summon":
+		for p: Vector2 in info.get("points", []):
+			var shrink := lerpf(82.0, 26.0, prog)
+			draw_circle(p, 28.0, Color("ff8c38", 0.14 * pulse))
+			draw_arc(p, shrink, 0.0, TAU, 36, Color("ffd27d", 0.88 * pulse), 2.8, true)
+			draw_arc(p, 28.0, anim_time * 3.0, anim_time * 3.0 + 1.9, 18, Color("ff8c38", 0.95), 2.6, true)
+			draw_arc(p, 28.0, anim_time * 3.0 + PI, anim_time * 3.0 + PI + 1.9, 18, Color("ff8c38", 0.95), 2.6, true)
+			draw_line(p + Vector2(-12, 0), p + Vector2(12, 0), Color("fff1b8", 0.9), 2.0)
+			draw_line(p + Vector2(0, -12), p + Vector2(0, 12), Color("fff1b8", 0.9), 2.0)
+		return
+
+	var origin: Vector2 = info.get("origin", Vector2.ZERO)
+	var step: float = float(info.get("step", 0.0))
+	var idx: int = int(info.get("index", 0)) if active_pattern else 0
+	var ray_col := Color("ff4757") if active_pattern else (Color("ffd980") if urgent else Color("ff9e42"))
+	var core_col := Color("fff1b8") if (urgent or active_pattern) else Color("ffd27d")
+	var base_angles: Array = info.get("angles", [])
+
+	for a_raw in base_angles:
+		var a := float(a_raw) + step * float(idx)
+		for seg in _trace_telegraph_ray(origin, a, 1032.0, wraps, obstacles):
+			var p0: Vector2 = seg[0]
+			var p1: Vector2 = seg[1]
+			draw_line(p0, p1, Color(ray_col, (0.14 + 0.16 * prog) * pulse), 14.0, true)
+			draw_dashed_line(p0, p1, Color(ray_col, 0.85 * pulse), 2.6, 20.0)
+			draw_line(p0, p1, Color(core_col, (0.45 + 0.45 * prog) * pulse), 1.4, true)
+		if step > 0.001 and idx + 1 < int(info.get("count", 1)):
+			var next_a := float(a_raw) + step * float(idx + 1)
+			for seg2 in _trace_telegraph_ray(origin, next_a, 780.0, wraps, obstacles):
+				draw_dashed_line(seg2[0], seg2[1], Color("e056ff", 0.42 * pulse), 1.8, 18.0)
+
+
+func _draw_pve_underlay() -> void:
+	if world == null or world.pve == null or pve_snap.is_empty():
+		return
+	var w_info: Dictionary = pve_snap.get("warning", {})
+	var pat_info: Dictionary = pve_snap.get("pattern", {})
+	if not pve_snap.get("finished", false):
+		_draw_telegraph_block(w_info, false)
+		_draw_telegraph_block(pat_info, true)
+
+	var phase_num := int(pve_snap.get("phase", 1))
+	for e in pve_snap.get("enemies", []):
+		var kind: StringName = e.kind
+		var pos: Vector2 = e.pos
+		var ang: float = e.angle
+		var r: float = e.radius
+		var hp: int = e.hp
+		var max_hp: int = maxi(1, int(e.max_hp))
+		if int(e.get("flip", 0)) > 0:
+			draw_arc(pos, r + 9.0, anim_time * 7.0, anim_time * 7.0 + PI, 18, Color("3ef5b8", 0.85), 2.4, true)
+		match kind:
+			&"scout":
+				_draw_scout(pos, ang, r, int(e.next_fire))
+			&"chaser":
+				_draw_chaser(pos, ang, r, Vector2(e.velocity).length())
+			&"turret":
+				_draw_turret(pos, ang, r, int(e.next_fire))
+			&"warden":
+				_draw_warden(pos, ang, r, phase_num, hp, max_hp)
+		if kind != &"warden":
+			var bw := r * 2.1
+			var bx := pos.x - bw * 0.5
+			var by := pos.y - r - 12.0
+			draw_rect(Rect2(bx, by, bw, 4.5), Color("162238", 0.9))
+			draw_rect(Rect2(bx, by, bw * clampf(float(hp) / float(max_hp), 0.0, 1.0), 4.5), _enemy_color(kind, phase_num))
+
+
+func _draw_scout(pos: Vector2, ang: float, r: float, next_fire: int) -> void:
+	var c := Color("ff5e7e")
+	var pulse := 0.75 + 0.25 * sin(anim_time * 9.0)
+	draw_set_transform(pos, ang)
+	draw_circle(Vector2(-r * 0.65, 0.0), 6.0 * pulse, Color("ff8c38", 0.6))
+	var hull := PackedVector2Array([
+		Vector2(r + 4.0, 0.0),
+		Vector2(-r * 0.35, r * 0.95),
+		Vector2(-r * 0.78, r * 0.36),
+		Vector2(-r * 0.52, 0.0),
+		Vector2(-r * 0.78, -r * 0.36),
+		Vector2(-r * 0.35, -r * 0.95),
+	])
+	draw_colored_polygon(hull, Color("241224"))
+	var closed := PackedVector2Array(hull)
+	closed.append(hull[0])
+	draw_polyline(closed, c, 2.3, true)
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(r * 0.52, 0.0),
+		Vector2(-r * 0.15, r * 0.28),
+		Vector2(-r * 0.15, -r * 0.28),
+	]), Color("ffb3c1"))
+	if next_fire - int(world.tick) <= 18:
+		draw_circle(Vector2(r + 3.0, 0.0), 4.5, Color("fff1b8"))
+	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_chaser(pos: Vector2, ang: float, r: float, speed: float) -> void:
+	var c := Color("ff8c38")
+	var hot := speed > 130.0
+	draw_set_transform(pos, ang)
+	draw_circle(Vector2.ZERO, r + 5.0, Color(c, 0.16 if hot else 0.08))
+	var hull := PackedVector2Array([
+		Vector2(r + 5.0, 0.0),
+		Vector2(r * 0.15, r * 0.88),
+		Vector2(-r * 0.85, r * 0.65),
+		Vector2(-r * 0.45, 0.0),
+		Vector2(-r * 0.85, -r * 0.65),
+		Vector2(r * 0.15, -r * 0.88),
+	])
+	draw_colored_polygon(hull, Color("261710"))
+	var closed := PackedVector2Array(hull)
+	closed.append(hull[0])
+	draw_polyline(closed, c, 2.6, true)
+	# Twin ramming mandibles
+	draw_line(Vector2(r * 0.25, -r * 0.55), Vector2(r + 8.0, -r * 0.22), Color("ffd27d"), 2.4, true)
+	draw_line(Vector2(r * 0.25, r * 0.55), Vector2(r + 8.0, r * 0.22), Color("ffd27d"), 2.4, true)
+	draw_circle(Vector2(r * 0.2, 0.0), 4.2, Color("ff4757"))
+	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_turret(pos: Vector2, ang: float, r: float, next_fire: int) -> void:
+	var c := Color("b47bff")
+	# Anchored hexagonal armor platform
+	var base := PackedVector2Array()
+	for i in 6:
+		base.append(pos + Vector2.from_angle(TAU * float(i) / 6.0) * r)
+	draw_colored_polygon(base, Color("1a1530"))
+	var closed := PackedVector2Array(base)
+	closed.append(base[0])
+	draw_polyline(closed, c, 2.6, true)
+	for i in 4:
+		var a := PI * 0.25 + float(i) * PI * 0.5
+		draw_line(pos + Vector2.from_angle(a) * (r * 0.72), pos + Vector2.from_angle(a) * (r + 5.0), Color("8d5cff"), 3.2, true)
+	# Rotating triple-barrel cannon head
+	draw_set_transform(pos, ang)
+	for spread: float in [-0.28, 0.0, 0.28]:
+		var dir := Vector2.from_angle(spread)
+		draw_line(dir * 8.0, dir * (r + 9.0), Color("d5b3ff"), 3.5, true)
+	var charge := next_fire - int(world.tick) <= 24
+	draw_circle(Vector2.ZERO, 11.0, Color("ff8c38" if charge else "b47bff"))
+	draw_circle(Vector2.ZERO, 5.0, Color.WHITE)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_warden(pos: Vector2, ang: float, r: float, phase_num: int, hp: int, max_hp: int) -> void:
+	var pc := _enemy_color(&"warden", phase_num)
+	var spin := anim_time * (0.7 if phase_num == 1 else (1.7 if phase_num == 2 else 2.9))
+	var throb := 0.8 + 0.2 * sin(anim_time * (3.5 if phase_num < 3 else 11.0))
+
+	# Outer phase aura halo
+	draw_circle(pos, r + 24.0, Color(pc, (0.09 if phase_num == 1 else 0.16) * throb))
+	draw_arc(pos, r + 14.0, 0.0, TAU, 48, Color(pc, 0.45 * throb), 2.0, true)
+
+	# Armored octagonal hull
+	var hull := PackedVector2Array()
+	for i in 8:
+		var a := spin * 0.25 + TAU * float(i) / 8.0
+		hull.append(pos + Vector2.from_angle(a) * r)
+	draw_colored_polygon(hull, Color("131829"))
+	var closed := PackedVector2Array(hull)
+	closed.append(hull[0])
+	draw_polyline(closed, pc, 3.2, true)
+
+	# Phase-specific transforming geometry
+	if phase_num == 1:
+		for i in 4:
+			var a0 := spin + float(i) * PI * 0.5
+			draw_arc(pos, r * 0.72, a0 - 0.35, a0 + 0.35, 12, Color("ff9e42", 0.9), 5.0, true)
+	elif phase_num == 2:
+		# Split Rift emitters & counter-rotating rings
+		draw_arc(pos, r * 0.55, -spin * 1.4, -spin * 1.4 + 2.2, 20, Color("e056ff", 0.92), 4.0, true)
+		draw_arc(pos, r * 0.55, -spin * 1.4 + PI, -spin * 1.4 + PI + 2.2, 20, Color("e056ff", 0.92), 4.0, true)
+		for i in 3:
+			var pa := spin + float(i) * TAU / 3.0
+			var pod := pos + Vector2.from_angle(pa) * (r + 10.0)
+			draw_circle(pod, 9.0, Color("e056ff"))
+			draw_circle(pod, 4.0, Color.WHITE)
+	else:
+		# Phase 3 molten core overload + 6 overdrive blades + fracture veins
+		for i in 6:
+			var ba := -spin + float(i) * TAU / 6.0
+			var p_in := pos + Vector2.from_angle(ba) * (r * 0.52)
+			var p_out := pos + Vector2.from_angle(ba) * (r + 18.0)
+			draw_line(p_in, p_out, Color("ff4757"), 4.2, true)
+			draw_circle(p_out, 5.0, Color("fff1b8"))
+		for i in 4:
+			var ca := anim_time * 4.5 + float(i) * PI * 0.5
+			draw_arc(pos, r + 20.0, ca, ca + 0.7, 10, Color("fff1b8", 0.8), 2.5, true)
+
+	# Aiming forward cannon barrel + core reactor
+	var barrel := Vector2.from_angle(ang)
+	draw_line(pos + barrel * 18.0, pos + barrel * (r + 10.0), Color("fff1b8"), 5.5, true)
+	draw_circle(pos, 24.0 * throb, Color(pc, 0.35))
+	draw_circle(pos, 15.0, pc)
+	draw_circle(pos, 7.0, Color("fff8dc"))
+
+	# Circular diegetic HP ring right around core so player doesn't need to look up during dodges
+	var ratio := clampf(float(hp) / float(max_hp), 0.0, 1.0)
+	draw_arc(pos, 28.0, -PI * 0.5, -PI * 0.5 + TAU * ratio, 36, Color(pc, 0.9), 3.0, true)
 
 
 func _draw_aurora_ring() -> void:

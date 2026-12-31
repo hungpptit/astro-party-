@@ -1,5 +1,7 @@
 # Astro Party 2.0 (`AstroParty2`)
 
+**0.7.0 · Lõi PvE** đã có Survival và Boss Battle cho 1–4 đồng minh. Hai chế độ đang chờ tích hợp giao diện. Xem [kế hoạch 7A/7B và API cho Gemini](docs/PHASE_7_HANDOFF.md). Kiểm thử độc lập bằng `godot --headless --fixed-fps 60 --script res://tests/phase_seven.gd -- --playthroughs` từ thư mục này.
+
 Phiên bản tái thiết kế trên **Godot 4.3-stable (Standard GDScript)** từ đồ án gốc [Astro Party](https://github.com/hungpptit/astro-party-) (nhánh `main`).
 
 ## Môi trường & Phiên bản

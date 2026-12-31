@@ -36,7 +36,7 @@ func event(kind: StringName,begin := 121) -> Dictionary:
 	return {"kind":kind,"warn":begin-120,"start":begin,"end":begin+Director.DURATIONS[kind]}
 
 func seed_tests() -> void:
-	check(not Arenas.supports(&"missing",&"ffa") and not Arenas.supports(&"rift_basin",&"boss"),"Compatibility")
+	check(not Arenas.supports(&"missing",&"ffa") and not Arenas.supports(&"rift_basin",&"invalid_mode") and Arenas.supports(&"rift_basin",&"boss"),"Compatibility")
 	var previous := &""
 	var seen := {}
 	for i in range(1,61):

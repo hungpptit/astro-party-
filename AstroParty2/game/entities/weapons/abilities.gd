@@ -161,7 +161,7 @@ func cleanup() -> void:
 
 func _draw() -> void:
 	for ship in bodies.values():
-		if ship.decoy_ticks > 0:
+		if ship is CharacterBody2D and ship.decoy_ticks > 0:
 			draw_set_transform(ship.decoy_pos,ship.decoy_angle)
 			draw_colored_polygon(Catalog.hull(ship.stats.ship_id),Color(ship.accent,ship.decoy_ticks/22.0))
 			draw_set_transform(Vector2.ZERO)

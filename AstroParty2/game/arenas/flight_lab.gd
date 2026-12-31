@@ -33,6 +33,9 @@ const COLORS := [ICE, Color("ff687e"),Color("68f0ac"),Color("c4a0ff")]
 const START := [Vector2(430,540), Vector2(1490,540)]
 var config: Config
 var bodies := {}
+const PvE = preload("res://game/modes/pve_director.gd")
+var pve: PvE
+var targets := {}
 var ships: Array[Ship] = []
 var pilots := []
 var rounds: Array[Round] = []
@@ -80,7 +83,7 @@ func _ready() -> void:
 		vectors.append(line)
 		var ship: Ship = Hull.instantiate()
 		ship.stats = Catalog.SHIPS[slot.ship_id]
-		ship.team_id = slot.team_id
+		ship.team_id = 1 if config.is_pve() else slot.team_id
 		ship.accent = color
 		add_child(ship)
 		ships.append(ship)
@@ -127,6 +130,8 @@ func select_arena(index: int) -> void:
 
 func danger_zones() -> Array:
 	var zones := []
+	if pve:
+		zones.append_array(pve.exclusions())
 	for e in abilities.effects:
 		if e.kind == &"mine":
 			zones.append({"pos":e.pos,"radius":145.0})
@@ -153,7 +158,8 @@ func restart(generation := 1, index := 1) -> void:
 	outcome = null
 	resolver.reset(generation)
 	round_seed = hash([config.match_seed,index,config.ruleset_version])
-	abilities.reset(bodies,wraps,generation)
+	targets = bodies.duplicate() if config.is_pve() else bodies
+	abilities.reset(targets,wraps,generation)
 	pickups.reset(round_seed,wraps)
 	if index != round_index:
 		previous_event = last_event
@@ -173,6 +179,9 @@ func restart(generation := 1, index := 1) -> void:
 		ships[i].rotation = (SIZE/2-origin).angle()
 		trails[i].clear_points()
 		vectors[i].clear_points()
+	if config.is_pve():
+		if not pve: pve = PvE.new()
+		pve.reset(self)
 	update_markers()
 	if visuals != null:
 		visuals.reset_round()
@@ -239,9 +248,11 @@ func advance(dt: float) -> void:
 	director.advance_clock(tick,event_exclusions() if need_zones else [])
 	if director.active:
 		last_event = director.current.kind
+	if pve: pve.before(self)
 	var has_gates := not arena.gates.is_empty() or not director.gates.is_empty()
 	var danger := danger_zones() if has_gates else []
 	var before := snapshot()
+	if pve: before.append_array(pve.actors())
 	var commands := []
 	var env := {}
 	for pilot in pilots:
@@ -302,14 +313,17 @@ func advance(dt: float) -> void:
 	var hits := []
 	for j in range(rounds.size()-1,-1,-1):
 		var bullet := rounds[j]
-		if bullet.sweep(dt,SIZE,wraps,bodies,tick,hits,arena.obstacles):
+		var victims := bodies if bullet.source_slot>=PvE.FIRST_ID else targets
+		if bullet.sweep(dt,SIZE,wraps,victims,tick,hits,arena.obstacles):
 			rounds.remove_at(j)
 			bullet.free()
 	abilities.advance(tick,hits)
 	director.hazards(bodies,hits)
-	resolver.resolve(hits,bodies,tick)
+	resolver.resolve(hits,targets,tick)
 	abilities.cleanup()
-	if config.mode_id == &"training":
+	if pve:
+		outcome = pve.after(self)
+	elif config.mode_id == &"training":
 		respawn_training()
 	elif config.mode_id == &"team":
 		outcome = Config.Team.evaluate(snapshot(),tick >= config.round_duration*60)

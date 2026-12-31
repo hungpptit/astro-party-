@@ -7,6 +7,7 @@ const Resolver = preload("res://game/match/combat_resolver.gd")
 const RADIUS := 5.0
 
 var source_slot: int
+var damage: int = DATA.damage
 var velocity: Vector2
 var remaining: float = DATA.duration / 60.0
 var crossed := false
@@ -22,6 +23,7 @@ func launch(slot: int, body: CharacterBody2D) -> void:
 
 var generation := 0
 var hit_id := 0
+var volley := 0
 
 # Resolve the first circle entry along the swept segment, even across a seam.
 func sweep(dt: float, size: Vector2, wraps: bool, bodies: Dictionary, tick: int, hits: Array, obstacles: Array = []) -> bool:
@@ -68,14 +70,14 @@ func sweep(dt: float, size: Vector2, wraps: bool, bodies: Dictionary, tick: int,
 	var first := INF
 	var victim := 0
 	for id in bodies:
-		var target: Ship = bodies[id]
+		var target = bodies[id]
 		if not Resolver.hostile(source_slot,id,bodies) or target.health.hp <= 0:
 			continue
-		var offset := target.position - position
+		var offset: Vector2 = target.position - position
 		if wraps and not stop:
 			offset = (offset + size/2).posmodv(size) - size/2
 		var projected := offset.dot(direction)
-		var discriminant := (target.radius + RADIUS) ** 2 - offset.length_squared() + projected ** 2
+		var discriminant: float = (target.radius + RADIUS) ** 2 - offset.length_squared() + projected ** 2
 		if discriminant < 0:
 			continue
 		var root := sqrt(discriminant)
@@ -84,8 +86,10 @@ func sweep(dt: float, size: Vector2, wraps: bool, bodies: Dictionary, tick: int,
 			first = entry
 			victim = id
 	if victim != 0:
-		hits.append({"generation":generation,"tick":tick,"hit_id":hit_id,
-			"source":source_slot,"target":victim,"amount":DATA.damage,"kind":&"bullet"})
+		# Fan rays share a hit per pilot. Other pilots can still be hit by this volley.
+		var key := 3000000+volley*8+victim if volley>0 else hit_id
+		hits.append({"generation":generation,"tick":tick,"hit_id":key,
+			"source":source_slot,"target":victim,"amount":damage,"kind":&"bullet"})
 		return true
 	if stop or remaining <= 0.000001:
 		return true
@@ -94,6 +98,14 @@ func sweep(dt: float, size: Vector2, wraps: bool, bodies: Dictionary, tick: int,
 	return false
 
 func _draw() -> void:
+	if source_slot >= 100:
+		draw_line(Vector2(-24,0),Vector2.ZERO,Color("ff3d57",0.48),7,true)
+		draw_circle(Vector2.ZERO,9.5,Color("ff3d57",0.42))
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(10.0,0.0),Vector2(-3.0,6.0),Vector2(-8.0,0.0),Vector2(-3.0,-6.0)
+		]),Color("ff8c38"))
+		draw_circle(Vector2.ZERO,4.2,Color("fff3c4"))
+		return
 	draw_line(Vector2(-22,0),Vector2.ZERO,Color(1,1,1,0.35),8,true)
 	draw_circle(Vector2.ZERO,8,Color.WHITE)
 	draw_circle(Vector2.ZERO,4,Color.WHITE)

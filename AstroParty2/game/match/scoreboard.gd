@@ -14,10 +14,14 @@ func reset(settings: Config) -> void:
 	history.clear()
 	finished = false
 	winner = 0
+	if config.is_pve():
+		scores = {1:0,2:0}
+		return
 	for slot in config.slots:
 		scores[slot.team_id if config.mode_id == &"team" else slot.slot_id] = 0
 
 func score_for_slot(slot_id: int) -> int:
+	if config.is_pve(): return scores[1]
 	for slot in config.slots:
 		if slot.slot_id == slot_id:
 			return scores[slot.team_id if config.mode_id == &"team" else slot_id]
@@ -33,6 +37,8 @@ func commit(round_id: int, outcome: Dictionary, tick: int) -> bool:
 		scores[id] += 1
 	history.append({"round_id":round_id,"winner":id,"reason":outcome.reason,
 		"round_end_tick":tick,"scores":scores.duplicate()})
+	if config.is_pve():
+		history.back().merge(outcome)
 	if config.mode_id == &"team":
 		history.back()["hp"] = outcome.get("hp",{}).duplicate()
 		history.back()["capacity"] = outcome.get("capacity",{}).duplicate()

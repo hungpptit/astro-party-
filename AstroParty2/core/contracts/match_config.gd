@@ -10,8 +10,15 @@ const Team = preload("res://game/modes/team_battle.gd")
 var mode_id := &"ffa":
 	set(value):
 		if value != mode_id:
+			# PvE has its own seed version. Keep existing competitive replays stable.
+			ruleset_version = "0.7" if value in [&"survival",&"boss"] else "0.6"
 			rounds_to_win = Team.GOAL if value == &"team" else 5
 			round_cap = Team.CAP if value == &"team" else 12
+			round_duration = 180 if value==&"boss" else 90
+			if value in [&"survival",&"boss"]:
+				rounds_to_win = 1
+				round_cap = 1
+				events_enabled = false
 		mode_id = value
 var map_id := &"aurora_ring"
 var match_seed := 1
@@ -19,6 +26,9 @@ var rounds_to_win := 5
 var round_cap := 12
 var round_duration := 90
 var ruleset_version := "0.6"
+
+func is_pve() -> bool:
+	return mode_id in [&"survival",&"boss"]
 var events_enabled := true
 var event_intensity := &"mild"
 var friendly_fire := false
@@ -51,7 +61,12 @@ func validate(pads: Array = Input.get_connected_joypads()) -> String:
 	if team and (slots.size()!=4 or rounds_to_win!=Team.GOAL or round_cap!=Team.CAP):
 		return "Team Battle needs four pilots, first to 3, maximum 9 rounds"
 	var first_team := 0
-	if mode_id == &"training":
+	if is_pve():
+		if slots.is_empty() or slots.size()>4:
+			return "PvE needs 1 to 4 allies"
+		if round_cap!=1 or rounds_to_win!=1 or round_duration!=(180 if mode_id==&"boss" else 90):
+			return "Invalid PvE limits"
+	elif mode_id == &"training":
 		if slots.size() not in [1,2] or not slots[0] or slots[0].controller_type not in [Slot.KEYBOARD,Slot.PAD]:
 			return "Training needs one pilot"
 		if slots.size()==2 and (not slots[1] or slots[1].controller_type != Slot.DUMMY):
@@ -75,7 +90,7 @@ func validate(pads: Array = Input.get_connected_joypads()) -> String:
 				return "Assign each pilot to team 1 or 2"
 			if slot.team_id == 1:
 				first_team += 1
-		if not Catalog.SHIPS.has(slot.ship_id) or (not team and slot.team_id != 0):
+		if not Catalog.SHIPS.has(slot.ship_id) or (not team and slot.team_id != 0 and not (is_pve() and slot.team_id==1)):
 			return "Invalid loadout"
 		match slot.controller_type:
 			Slot.KEYBOARD:

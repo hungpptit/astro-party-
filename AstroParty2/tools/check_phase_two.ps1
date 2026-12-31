@@ -27,16 +27,19 @@ Invoke-GodotTest "phase_three" "Phase 3 checks=[1-9][0-9]* failures=0" $fixed
 Invoke-GodotTest "phase_four" "Phase 4 checks=[1-9][0-9]* failures=0" $fixed
 Invoke-GodotTest "phase_five" "Phase 5 checks=[1-9][0-9]* failures=0" $fixed
 Invoke-GodotTest "phase_six" "Phase 6 checks=[1-9][0-9]* failures=0" $fixed
+Invoke-GodotTest "phase_seven" "Phase 7 checks=[1-9][0-9]* failures=0" $fixed
 if ($Graphics) {
     Invoke-GodotTest "movement" "Movement failures: 0" @("--resolution","960x540")
     foreach ($size in @("1280x720","1680x720")) {
         $pattern = $size.Replace("x",", ")
         Invoke-GodotTest "phase_two_ui" "UI \($pattern\) failures=0" @("--resolution",$size)
         Invoke-GodotTest "phase_six_ui" "TeamUI \($pattern\) failures=0" @("--resolution",$size)
+        Invoke-GodotTest "phase_seven_ui" "Phase7UI \($pattern\) checks=[1-9][0-9]* failures=0" @("--resolution",$size)
     }
     if ($Exclusive) {
         Invoke-GodotTest "phase_two_ui" "UI \(1920, 1080\) failures=0" @("--fullscreen") @("--exclusive")
         Invoke-GodotTest "phase_six_ui" "TeamUI \(1920, 1080\) failures=0" @("--fullscreen") @("--exclusive")
+        Invoke-GodotTest "phase_seven_ui" "Phase7UI \(1920, 1080\) checks=[1-9][0-9]* failures=0" @("--fullscreen") @("--exclusive")
         Invoke-GodotTest "phase_two_render" "Render failures=0" @("--fullscreen") @("--exclusive")
     } else {
         Invoke-GodotTest "phase_two_render" "Render failures=0" @("--resolution","1280x720")

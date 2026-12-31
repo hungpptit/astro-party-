@@ -45,41 +45,51 @@ var levels := [1,1,1,1]
 var fill_level := 1
 var team_mode := false
 var training := false
+var lobby_mode := &"ffa"
 var dummy := true
 var saved_setup := []
+var saved_pve_event := 1
 
-func switch_mode() -> void:
-	training = not training
-	if training:
-		saved_setup = [choices.duplicate(),pads.duplicate(),ready_slots.duplicate(),event_choice,team_mode]
-		team_mode = false
+func set_lobby_mode(next_mode: StringName) -> void:
+	if next_mode == lobby_mode:
+		return
+	var was_pve := lobby_mode in [&"survival", &"boss"]
+	var next_pve := next_mode in [&"survival", &"boss"]
+	if next_mode == &"training":
+		saved_setup = [choices.duplicate(),pads.duplicate(),ready_slots.duplicate(),event_choice,lobby_mode]
 		choices = [0,2,2,2]
 		pads = [-1,-1,-1,-1]
 		ready_slots = [true,false,false,false]
 		event_choice = 0
 	else:
-		choices = saved_setup[0]
-		pads = saved_setup[1]
-		ready_slots = saved_setup[2]
-		event_choice = saved_setup[3]
-		team_mode = saved_setup[4] if saved_setup.size() > 4 else false
-	warning = ""
-	refresh()
-	buttons[-2].grab_focus()
-
-func switch_team_mode() -> void:
-	if training:
-		training = false
-		if not saved_setup.is_empty():
+		if lobby_mode == &"training" and not saved_setup.is_empty():
 			choices = saved_setup[0]
 			pads = saved_setup[1]
 			ready_slots = saved_setup[2]
 			event_choice = saved_setup[3]
-	team_mode = not team_mode
+			was_pve = (saved_setup[4] in [&"survival", &"boss"]) if saved_setup.size() > 4 else false
+			saved_setup.clear()
+		if next_pve and not was_pve:
+			saved_pve_event = event_choice
+			event_choice = 0
+		elif not next_pve and was_pve:
+			event_choice = saved_pve_event
+	lobby_mode = next_mode
+	training = lobby_mode == &"training"
+	team_mode = lobby_mode == &"team"
 	warning = ""
 	refresh()
 	if buttons.size() >= 2:
 		buttons[-2].grab_focus()
+
+func switch_mode() -> void:
+	set_lobby_mode(&"ffa" if training else &"training")
+
+func switch_team_mode() -> void:
+	set_lobby_mode(&"ffa" if team_mode else &"team")
+
+func is_pve_lobby() -> bool:
+	return lobby_mode in [&"survival", &"boss"]
 
 func toggle_team(i: int) -> void:
 	teams[i] = 2 if teams[i] == 1 else 1
@@ -151,12 +161,7 @@ func _ready() -> void:
 
 func settings() -> Config:
 	var cfg := Config.new()
-	if training:
-		cfg.mode_id = &"training"
-	elif team_mode:
-		cfg.mode_id = &"team"
-	else:
-		cfg.mode_id = &"ffa"
+	cfg.mode_id = lobby_mode
 	cfg.map_id = Arenas.NAMES.keys()[map_choice]
 	cfg.events_enabled = event_choice != 0
 	cfg.event_intensity = &"strong" if event_choice == 2 else &"mild"
@@ -167,7 +172,7 @@ func settings() -> Config:
 		var slot := Slot.new(i+1,kind,pads[i])
 		slot.ship_id = Catalog.SHIPS.keys()[hulls[i]]
 		slot.difficulty = LEVELS[levels[i]]
-		slot.team_id = teams[i] if team_mode else 0
+		slot.team_id = teams[i] if team_mode else (1 if is_pve_lobby() else 0)
 		slot.ready = ready_slots[i]
 		cfg.slots.append(slot)
 	if training and dummy:
@@ -302,9 +307,12 @@ func refresh() -> void:
 			for i in 4:
 				if choices[i] == 1:
 					button("AI   /   "+String(LEVELS[levels[i]]).to_upper(),Rect2(137+426*i,652 if not team_mode else 642,368,58 if not team_mode else 54),difficulty.bind(i),COLORS[i])
+		button("FREE FOR ALL",Rect2(686,84,178,56),set_lobby_mode.bind(&"ffa"),CYAN if lobby_mode == &"ffa" else WHITE,lobby_mode == &"ffa",19)
+		button("TEAM 2V2",Rect2(876,84,150,56),set_lobby_mode.bind(&"team"),CYAN if lobby_mode == &"team" else WHITE,lobby_mode == &"team",19)
+		button("SURVIVAL",Rect2(1038,84,152,56),set_lobby_mode.bind(&"survival"),Color("3ef5b8") if lobby_mode == &"survival" else WHITE,lobby_mode == &"survival",19)
+		button("BOSS BATTLE",Rect2(1202,84,186,56),set_lobby_mode.bind(&"boss"),Color("ff8c38") if lobby_mode == &"boss" else WHITE,lobby_mode == &"boss",19)
+		button("TRAINING",Rect2(1400,84,156,56),set_lobby_mode.bind(&"training"),CYAN if lobby_mode == &"training" else WHITE,lobby_mode == &"training",19)
 		if team_mode:
-			button("FREE FOR ALL",Rect2(990,82,240,60),switch_team_mode,WHITE,false,22)
-			button("TRAINING",Rect2(1250,82,340,60),switch_mode)
 			button("MAP: "+Arenas.NAMES.values()[map_choice],Rect2(112,810,326,84),switch_map,WHITE,false,22)
 			button("EVENTS: "+EVENT_OPTIONS[event_choice],Rect2(454,810,248,84),switch_events,WHITE,false,22)
 			guide_button = button("COMPARE SHIPS",Rect2(718,810,260,84),toggle_guide,WHITE,false,22)
@@ -312,19 +320,15 @@ func refresh() -> void:
 			button("BOT: "+String(LEVELS[fill_level]).to_upper(),Rect2(1196,810,210,84),cycle_fill_level,WHITE,false,22)
 			button("START MATCH    ›",Rect2(1422,810,386,84),launch,CYAN,true,24)
 		elif training:
-			button("TEAM 2V2",Rect2(990,82,240,60),switch_team_mode,WHITE,false,22)
-			button("FREE FOR ALL",Rect2(1250,82,340,60),switch_mode)
 			button("MAP  /  "+Arenas.NAMES.values()[map_choice],Rect2(112,810,412,84),switch_map)
 			button("EVENTS  /  "+EVENT_OPTIONS[event_choice],Rect2(548,810,370,84),switch_events)
 			guide_button = button("COMPARE SHIPS",Rect2(942,810,410,84),toggle_guide)
 			button("START TRAINING",Rect2(1376,810,432,84),launch,CYAN,true)
 		else:
-			button("TEAM 2V2",Rect2(990,82,240,60),switch_team_mode,WHITE,false,22)
-			button("TRAINING",Rect2(1250,82,340,60),switch_mode)
 			button("MAP  /  "+Arenas.NAMES.values()[map_choice],Rect2(112,810,412,84),switch_map)
 			button("EVENTS  /  "+EVENT_OPTIONS[event_choice],Rect2(548,810,370,84),switch_events)
 			guide_button = button("COMPARE SHIPS",Rect2(942,810,410,84),toggle_guide)
-			button("START MATCH    ›",Rect2(1376,810,432,84),launch,CYAN,true)
+			button("START MATCH    ›",Rect2(1376,810,432,84),launch,Color("ff8c38") if lobby_mode == &"boss" else (Color("3ef5b8") if lobby_mode == &"survival" else CYAN),true)
 		button("EXIT",Rect2(1620,82,188,60),ask.bind("Exit game"))
 	elif game.state == State.PAUSED:
 		if game.missing.is_empty():
@@ -395,13 +399,26 @@ func lobby_art() -> void:
 		draw_circle(p,1.4,Color("374c72"))
 	for r in [415,493,545]:
 		draw_arc(Vector2(1450,90),r,0,TAU,120,Color("1b3050"),2,true)
-	line_at(112,104,900,"ASTRO PARTY     /     LOCAL ARENA",26,CYAN,HORIZONTAL_ALIGNMENT_LEFT)
-	var heading := "Training" if training else ("Team battle 2v2" if team_mode else "Free for all")
+	line_at(112,104,560,"ASTRO PARTY     /     LOCAL ARENA",24,CYAN,HORIZONTAL_ALIGNMENT_LEFT)
+	var heading := "Training"
+	var rules_text := "SOLO    /    UNTIMED    /    ESC TO PAUSE"
+	if lobby_mode == &"ffa":
+		heading = "Free for all"
+		rules_text = "FIRST TO 5      /      90 SECONDS      /      12 ROUND LIMIT"
+	elif lobby_mode == &"team":
+		heading = "Team battle 2v2"
+		rules_text = "2V2   •   FIRST TO 3   •   90 SECONDS   •   9 ROUND LIMIT"
+	elif lobby_mode == &"survival":
+		heading = "Survival"
+		rules_text = "1–4 ALLIES   •   10 WAVES   •   90S / WAVE   •   CO-OP REVIVE"
+	elif lobby_mode == &"boss":
+		heading = "Boss battle"
+		rules_text = "HELIX WARDEN   •   3 PHASES   •   180 SECONDS   •   1–4 ALLIES"
 	line_at(108,210,980,heading,82,WHITE,HORIZONTAL_ALIGNMENT_LEFT)
-	var rules_text := "SOLO    /    UNTIMED    /    ESC TO PAUSE" if training else ("2V2   •   FIRST TO 3   •   90 SECONDS   •   9 ROUND LIMIT" if team_mode else "FIRST TO 5      /      90 SECONDS      /      12 ROUND LIMIT")
 	line_at(810,200,990,rules_text,26,DIM,HORIZONTAL_ALIGNMENT_RIGHT)
 	var t1 := 0
 	var t2 := 0
+	var allies := 0
 	for i in 4:
 		var x := 112+426*i
 		if training and i>=2:
@@ -418,6 +435,9 @@ func lobby_art() -> void:
 				t2 += 1
 			var tc: Color = TEAM_COLORS[teams[i]-1]
 			draw_rect(Rect2(x,265,6,499),tc)
+		elif is_pve_lobby() and not empty:
+			allies += 1
+			draw_rect(Rect2(x,265,6,499),Color("3ef5b8") if lobby_mode == &"survival" else Color("ff8c38"))
 		line_at(x+18,348,84,"P%d" % (i+1),35,c)
 		var center := Vector2(x+209,335)
 		draw_arc(center,55,0,TAU,48,Color(c,0.25),2,true)
@@ -443,6 +463,11 @@ func lobby_art() -> void:
 		var t2_col := TEAM_COLORS[1] if t2 == 2 else WARN_COLOR()
 		line_at(112,928,840,"TEAM 1 (◆):  %d / 2" % t1,22,t1_col,HORIZONTAL_ALIGNMENT_RIGHT)
 		line_at(968,928,840,"TEAM 2 (▲):  %d / 2" % t2,22,t2_col,HORIZONTAL_ALIGNMENT_LEFT)
+	elif is_pve_lobby():
+		var pve_accent := Color("3ef5b8") if lobby_mode == &"survival" else Color("ff8c38")
+		var squad_col := pve_accent if allies >= 1 else WARN_COLOR()
+		var summary := "ALLY SQUAD:  %d / 4  •  FRIENDLY FIRE OFF  •  EVENTS RECOMMENDED OFF FOR BOSS CLARITY" % allies if lobby_mode == &"boss" else "ALLY SQUAD:  %d / 4  •  DOWNED ALLIES REVIVE AT WAVE CLEAR (50%% HP)" % allies
+		line_at(112,928,1696,summary,21,squad_col)
 	if training:
 		panel(Rect2(964,260,844,504))
 		draw_rect(Rect2(964,260,844,5),CYAN)
@@ -460,7 +485,12 @@ func lobby_art() -> void:
 			line_at(1012,y,340,hints[i][0],25,DIM,HORIZONTAL_ALIGNMENT_LEFT)
 			line_at(1350,y,410,hints[i][1],25,CYAN,HORIZONTAL_ALIGNMENT_RIGHT)
 		line_at(1012,716,740,"Ships respawn automatically. No score or time limit.",24,WHITE)
-	line_at(100,976,1720,"Hold turn to steer     •     Double-tap to dash     •     Tap fire to shoot" if warning.is_empty() else warning,27,DIM if warning.is_empty() else COLORS[1])
+	var footer_hint := "Hold turn to steer     •     Double-tap to dash     •     Tap fire to shoot"
+	if lobby_mode == &"survival":
+		footer_hint = "Clear all 10 waves against Scout, Chaser & Turret swarms  •  Hold turn to steer  •  Double-tap to dash"
+	elif lobby_mode == &"boss":
+		footer_hint = "Destroy Helix Warden across 3 phases before 03:00  •  Watch orange telegraphs before volleys"
+	line_at(100,976,1720,footer_hint if warning.is_empty() else warning,27,DIM if warning.is_empty() else COLORS[1])
 
 func WARN_COLOR() -> Color:
 	return Color("ffbe67")
@@ -507,11 +537,26 @@ func team_roster_text(slots: Array, team_id: int) -> String:
 			tags.append("P%d" % s.slot_id)
 	return ", ".join(tags)
 
+func pve_reason_text(reason: StringName) -> String:
+	match reason:
+		&"survived": return "SURVIVED ALL 10 WAVES"
+		&"boss_down": return "HELIX WARDEN DESTROYED"
+		&"wipe": return "ALL PILOTS LOST"
+		&"timeout": return "TIME EXPIRED"
+		&"mutual": return "MUTUAL DESTRUCTION"
+	return String(reason).to_upper()
+
 func draw_match() -> void:
 	var world := game.world
 	var board := game.board
 	var is_team := board.config.mode_id == &"team"
+	var is_pve := board.config.is_pve()
+	var is_survival := board.config.mode_id == &"survival"
+	var is_boss := board.config.mode_id == &"boss"
+	var pve_snap: Dictionary = world.pve.snapshot(world.tick) if (is_pve and world.pve != null) else {}
 	var seconds := ceili((board.config.round_duration*60-world.tick)/60.0)
+	if is_pve and not pve_snap.is_empty():
+		seconds = ceili(float(pve_snap.get("remaining", 0))/60.0)
 	var title := "R%02d  %02d:%02d" % [game.round_id,seconds/60,seconds%60]
 	if is_team:
 		line_at(730,46,460,title,27)
@@ -520,6 +565,53 @@ func draw_match() -> void:
 		line_at(730,82,210,"TEAM 1   %d" % s1,24,TEAM_COLORS[0],HORIZONTAL_ALIGNMENT_RIGHT)
 		line_at(940,82,40,"—",24,DIM)
 		line_at(980,82,210,"%d   TEAM 2" % s2,24,TEAM_COLORS[1],HORIZONTAL_ALIGNMENT_LEFT)
+	elif is_pve:
+		var center_box := Rect2(824,16,272,101)
+		var center_occ := hud_occupied(center_box,world.ships)
+		var c_alpha := 0.28 if center_occ else 1.0
+		panel(center_box,Color(INK,0.22 if center_occ else 0.90),Color("30415d",c_alpha))
+		var clock_col := Color(WARN_COLOR(),c_alpha) if (seconds <= 15 and not pve_snap.get("finished",false) and int(pve_snap.get("rest",0)) == 0) else Color(WHITE,c_alpha)
+		if is_survival:
+			var wave_num: int = pve_snap.get("wave",1)
+			var enemies_arr: Array = pve_snap.get("enemies",[])
+			var left_budget: int = pve_snap.get("left",0)
+			var total_budget: int = maxi(1,int(pve_snap.get("budget",1)))
+			var rest_ticks: int = pve_snap.get("rest",0)
+			line_at(836,44,160,"WAVE %d / 10" % wave_num,19,Color("3ef5b8",c_alpha),HORIZONTAL_ALIGNMENT_LEFT)
+			line_at(996,44,88,"%02d:%02d" % [seconds/60,seconds%60],19,clock_col,HORIZONTAL_ALIGNMENT_RIGHT)
+			var clear_ratio := clampf(float(total_budget - left_budget)/float(total_budget),0.0,1.0)
+			draw_rect(Rect2(836,54,248,6),Color("293b57",c_alpha))
+			draw_rect(Rect2(836,54,248.0*clear_ratio,6),Color("3ef5b8",c_alpha))
+			if rest_ticks > 0:
+				var next_w := mini(10,wave_num+1)
+				line_at(836,84,248,"NEXT WAVE %d IN %.1fs" % [next_w,rest_ticks/60.0],17,Color("3ef5b8",c_alpha))
+				line_at(836,105,248,"DOWNED ALLIES REVIVED",14,Color(DIM,c_alpha))
+			else:
+				line_at(836,84,248,"FOES %d   •   SPAWN %d" % [enemies_arr.size(),left_budget],17,Color(WHITE,c_alpha))
+				line_at(836,105,248,"BUDGET %d   •   CO-OP" % total_budget,14,Color(DIM,c_alpha))
+		else:
+			var boss_d: Dictionary = pve_snap.get("boss",{})
+			var boss_hp: int = boss_d.get("hp",0)
+			var boss_max: int = maxi(1,int(boss_d.get("max_hp",900)))
+			var phase_num: int = maxi(1,int(pve_snap.get("phase",1)))
+			var enemies_arr: Array = pve_snap.get("enemies",[])
+			var minion_cnt := maxi(0,enemies_arr.size() - (1 if not boss_d.is_empty() and boss_hp > 0 else 0))
+			var phase_cols := [Color("ff9e42"),Color("e056ff"),Color("ff4757")]
+			var p_col: Color = phase_cols[clampi(phase_num-1,0,2)]
+			line_at(836,43,172,"HELIX WARDEN",17,Color(p_col,c_alpha),HORIZONTAL_ALIGNMENT_LEFT)
+			line_at(1008,43,76,"%02d:%02d" % [seconds/60,seconds%60],18,clock_col,HORIZONTAL_ALIGNMENT_RIGHT)
+			var hp_ratio := clampf(float(boss_hp)/float(boss_max),0.0,1.0)
+			draw_rect(Rect2(836,52,248,9),Color("293b57",c_alpha))
+			draw_rect(Rect2(836,52,248.0*hp_ratio,9),Color(p_col,c_alpha))
+			for thresh: float in [0.35,0.70]:
+				var nx: float = 836.0 + 248.0 * thresh
+				draw_line(Vector2(nx,50),Vector2(nx,63),Color(WHITE,0.75*c_alpha),1.5)
+			line_at(836,84,116,"PHASE %d / 3" % phase_num,17,Color(p_col,c_alpha),HORIZONTAL_ALIGNMENT_LEFT)
+			line_at(952,84,132,"%d / %d" % [boss_hp,boss_max],16,Color(WHITE,c_alpha),HORIZONTAL_ALIGNMENT_RIGHT)
+			var sub_txt := "%d MINIONS ACTIVE" % minion_cnt if minion_cnt > 0 else "WARDEN CORE ONLINE"
+			if boss_hp <= 0:
+				sub_txt = "CORE DESTROYED"
+			line_at(836,105,248,sub_txt,14,Color(DIM,c_alpha))
 	else:
 		line_at(730,66,460,"TRAINING" if training else title,30)
 	if world.debug:
@@ -544,6 +636,9 @@ func draw_match() -> void:
 		if board.config.mode_id == &"training":
 			tag = "DUMMY" if slot.controller_type == Slot.DUMMY else "PILOT"
 			line_at(x+14,50,360,"%s     %d HP" % [tag,ship.health.hp],23,Color(c,main_alpha))
+		elif is_pve:
+			var p_state := "%d HP" % ship.health.hp if ship.health.hp > 0 else ("REVIVES" if is_survival else "DOWN")
+			line_at(x+14,50,360,"P%d  %s   •   ALLY      %s" % [id,tag,p_state],20,Color(c,main_alpha))
 		elif is_team:
 			var t_glyph := "◆" if slot.team_id == 1 else "▲"
 			line_at(x+14,50,364,"P%d  T%d%s  %s   %d HP   %d/%d" % [id,slot.team_id,t_glyph,tag,ship.health.hp,board.score_for_slot(id),board.config.rounds_to_win],20,Color(c,main_alpha))
@@ -572,7 +667,15 @@ func draw_match() -> void:
 			var status_alpha := 0.28 if status_occ else 1.0
 			panel(status_area,Color(INK,0.22 if status_occ else 1.0),Color("30415d",status_alpha))
 			line_at(x,144,390,"  |  ".join(status),18,Color(CYAN,status_alpha))
-	var mode_footer := "TRAINING" if board.config.mode_id == &"training" else ("TEAM 2V2 • FIRST TO %d" % board.config.rounds_to_win if is_team else "FIRST TO %d" % board.config.rounds_to_win)
+	var mode_footer := "TRAINING"
+	if is_survival:
+		mode_footer = "SURVIVAL • 10 WAVES • CO-OP"
+	elif is_boss:
+		mode_footer = "BOSS BATTLE • HELIX WARDEN"
+	elif is_team:
+		mode_footer = "TEAM 2V2 • FIRST TO %d" % board.config.rounds_to_win
+	elif board.config.mode_id != &"training":
+		mode_footer = "FIRST TO %d" % board.config.rounds_to_win
 	line_at(0,1047,1920,"ESC    PAUSE       /       "+Arenas.NAMES[world.arena.arena_id]+"      /      "+mode_footer,22,DIM)
 	if game.state in [State.COUNTDOWN,State.RESUMING]:
 		line_at(0,534,1920,"READY" if game.state==State.RESUMING else str(ceili(game.delay/60.0)),82,CYAN)
@@ -600,6 +703,25 @@ func draw_match() -> void:
 				line_at(0,664,1920,"ROUND HP:   TEAM 1  %d / %d     |     TEAM 2  %d / %d" % [hp_d.get(1,0),cap_d.get(1,0),hp_d.get(2,0),cap_d.get(2,0)],22,DIM)
 			if not final:
 				line_at(0,788,1920,("Final scores" if board.finished else "Next round")+" in %d" % ceili(game.delay/60.0),25,DIM)
+			elif not warning.is_empty():
+				line_at(0,904,1920,warning,24,COLORS[1])
+		elif is_pve:
+			var status_name: StringName = last.get("status", &"loss")
+			var reason_name: StringName = last.get("reason", &"")
+			var pve_title := "VICTORY" if status_name == &"win" else ("MUTUAL DRAW" if status_name == &"draw" else "DEFEAT")
+			var pve_col := Color("3ef5b8") if status_name == &"win" else (WARN_COLOR() if status_name == &"draw" else COLORS[1])
+			line_at(0,364,1920,("MATCH COMPLETE  •  " if final else "") + pve_reason_text(reason_name),24,DIM)
+			line_at(0,460,1920,pve_title,66,pve_col)
+			var elapsed := int(last.get("round_end_tick", world.tick)) / 60
+			var metric := "WAVE REACHED:  %d / 10      •      TIME  %02d:%02d" % [int(last.get("wave",1)), elapsed/60, elapsed%60] if is_survival else "BOSS PHASE:  %d / 3      •      TIME  %02d:%02d" % [int(last.get("phase",1)), elapsed/60, elapsed%60]
+			line_at(0,536,1920,metric,28,WHITE)
+			for i in world.ships.size():
+				var sh := world.ships[i]
+				var sl = board.config.slots[i]
+				var hp_txt := "%d HP" % sh.health.hp if sh.health.hp > 0 else "DOWN"
+				line_at(0,594+i*36,1920,"P%d   •   %s   •   %s" % [sl.slot_id,String(sl.ship_id).capitalize(),hp_txt],22,COLORS[sl.slot_id-1])
+			if not final:
+				line_at(0,788,1920,"Final summary in %d" % ceili(game.delay/60.0),25,DIM)
 			elif not warning.is_empty():
 				line_at(0,904,1920,warning,24,COLORS[1])
 		else:
