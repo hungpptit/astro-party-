@@ -9,7 +9,7 @@ const NAMES := {&"aurora_ring":"Aurora Ring",&"debris_foundry":"Debris Foundry",
 const LEGACY := {&"wrap":&"aurora_ring",&"wall":&"debris_foundry"}
 
 static func supports(id: StringName,mode: StringName) -> bool:
-	return mode in [&"ffa",&"training"] and NAMES.has(LEGACY.get(id,id))
+	return mode in [&"ffa",&"training",&"team"] and NAMES.has(LEGACY.get(id,id))
 
 # Recompute from the match seed so restarting a round never rolls a new map.
 static func select(id: StringName,match_seed: int,version: String,index: int) -> StringName:

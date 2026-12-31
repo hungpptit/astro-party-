@@ -3,6 +3,9 @@ extends RefCounted
 # Value snapshots only. No player nodes, inputs, future schedules or random streams.
 static func observe(world) -> Dictionary:
 	var hazards := []
+	var teams := {}
+	for id in world.bodies:
+		teams[id] = world.bodies[id].team_id
 	for shot in world.rounds:
 		hazards.append([shot.position,shot.velocity,shot.source_slot,36.0])
 	for rock in world.director.rocks:
@@ -21,7 +24,7 @@ static func observe(world) -> Dictionary:
 	var d = world.director
 	if d.running(&"flux"):
 		hazards.append([d.current.center,Vector2.ZERO,0,d.PULL_RADIUS])
-	return {"hazards":hazards,"items":pickups,"walls":world.arena.obstacles.duplicate(),
+	return {"hazards":hazards,"teams":teams,"items":pickups,"walls":world.arena.obstacles.duplicate(),
 		"zone":d.zone_radius,"gates":world.arena.gates + d.gates}
 
 # Solve |gap + relative_velocity * t| = muzzle_speed * t.
@@ -60,6 +63,8 @@ static func avoid(me: Dictionary,env: Dictionary,size: Vector2,wraps: bool,look:
 	var escape := Vector2.ZERO
 	for h in env.get("hazards",[]):
 		if h[2] == me.id:
+			continue
+		if me.get("team_id",0) != 0 and env.get("teams",{}).get(h[2],0) == me.team_id:
 			continue
 		var point: Vector2 = h[0]
 		if h.size()>4:

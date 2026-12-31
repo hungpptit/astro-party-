@@ -6,18 +6,51 @@ const Catalog = preload("res://data/catalog.gd")
 const Slot = preload("player_slot.gd")
 const Profiles = preload("res://data/bot_profiles.gd")
 var slots: Array[Slot] = []
-var mode_id := &"ffa"
+const Team = preload("res://game/modes/team_battle.gd")
+var mode_id := &"ffa":
+	set(value):
+		if value != mode_id:
+			rounds_to_win = Team.GOAL if value == &"team" else 5
+			round_cap = Team.CAP if value == &"team" else 12
+		mode_id = value
 var map_id := &"aurora_ring"
 var match_seed := 1
 var rounds_to_win := 5
 var round_cap := 12
 var round_duration := 90
-var ruleset_version := "0.5"
+var ruleset_version := "0.6"
 var events_enabled := true
 var event_intensity := &"mild"
 var friendly_fire := false
 
+# Explicit lobby action. Reject malformed rosters without modifying them.
+func fill_team_bots(level := &"normal") -> String:
+	if mode_id != &"team" or not Profiles.LEVELS.has(level):
+		return "Select Team Battle and a bot level"
+	var used := {}
+	var counts := {1:0,2:0}
+	for slot in slots:
+		if not slot or slot.slot_id not in [1,2,3,4] or used.has(slot.slot_id) or not counts.has(slot.team_id):
+			return "Invalid team assignment"
+		used[slot.slot_id] = true
+		counts[slot.team_id] += 1
+		if counts[slot.team_id] > 2:
+			return "Only two pilots per team"
+	for id in range(1,5):
+		if not used.has(id):
+			var bot := Slot.new(id,Slot.BOT)
+			bot.team_id = 1 if counts[1] <= counts[2] else 2
+			counts[bot.team_id] += 1
+			bot.difficulty = level
+			slots.append(bot)
+	slots.sort_custom(func(a,b): return a.slot_id < b.slot_id)
+	return ""
+
 func validate(pads: Array = Input.get_connected_joypads()) -> String:
+	var team := mode_id == &"team"
+	if team and (slots.size()!=4 or rounds_to_win!=Team.GOAL or round_cap!=Team.CAP):
+		return "Team Battle needs four pilots, first to 3, maximum 9 rounds"
+	var first_team := 0
 	if mode_id == &"training":
 		if slots.size() not in [1,2] or not slots[0] or slots[0].controller_type not in [Slot.KEYBOARD,Slot.PAD]:
 			return "Training needs one pilot"
@@ -37,7 +70,12 @@ func validate(pads: Array = Input.get_connected_joypads()) -> String:
 		ids[slot.slot_id] = true
 		if not slot.ready:
 			return "All players must be ready"
-		if not Catalog.SHIPS.has(slot.ship_id) or slot.team_id != 0:
+		if team:
+			if slot.team_id not in [1,2]:
+				return "Assign each pilot to team 1 or 2"
+			if slot.team_id == 1:
+				first_team += 1
+		if not Catalog.SHIPS.has(slot.ship_id) or (not team and slot.team_id != 0):
 			return "Invalid loadout"
 		match slot.controller_type:
 			Slot.KEYBOARD:
@@ -70,4 +108,6 @@ func validate(pads: Array = Input.get_connected_joypads()) -> String:
 					return "Training only"
 			_:
 				return "Invalid controller"
+	if team and first_team != 2:
+		return "Each team needs exactly two pilots"
 	return ""

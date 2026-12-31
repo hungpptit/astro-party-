@@ -72,6 +72,8 @@ func sample(tick: int,me: Dictionary,players: Array,size: Vector2,wraps: bool,en
 	for other in players:
 		if other.id == slot or other.hp <= 0:
 			continue
+		if me.get("team_id",0) != 0 and me.team_id == other.team_id:
+			continue
 		var gap := Sense.offset(other.pos-pos,size,wraps)
 		var distance := gap.length()
 		closest = minf(closest,distance)

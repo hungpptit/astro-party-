@@ -93,8 +93,13 @@ func _ready() -> void:
 		marker.add_theme_color_override("font_color",color)
 		marker.add_theme_font_size_override("font_size",20)
 		marker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		marker.size.x = 100
-		marker.text = "DUMMY" if slot.controller_type == Slot.DUMMY else "P%d" % slot.slot_id
+		marker.size.x = 120
+		if slot.controller_type == Slot.DUMMY:
+			marker.text = "DUMMY"
+		elif config.mode_id == &"team":
+			marker.text = "P%d · T%d" % [slot.slot_id, slot.team_id]
+		else:
+			marker.text = "P%d" % slot.slot_id
 		add_child(marker)
 		markers.append(marker)
 	add_child(visuals.overlay)
@@ -157,6 +162,8 @@ func restart(generation := 1, index := 1) -> void:
 	director.reset(arena,round_seed,generation,config,previous_event)
 	var formation := arena.formation(ships.size())
 	assert(formation.size()==ships.size(),"Invalid arena formation")
+	if config.mode_id == &"team":
+		formation = Config.Team.arrange(formation,config.slots)
 	for i in ships.size():
 		pilots[i].reset()
 		if pilots[i] is Bot:
@@ -185,7 +192,7 @@ func snapshot() -> Array:
 	var players := []
 	for i in ships.size():
 		var s := ships[i]
-		players.append({"id":pilots[i].slot,"pos":s.position,"velocity":s.velocity,
+		players.append({"id":pilots[i].slot,"team_id":s.team_id,"pos":s.position,"velocity":s.velocity,
 			"turn_rate":deg_to_rad(s.stats.turn_degrees),"angle":s.rotation,"hp":s.health.hp,"max_hp":s.stats.hp,"ammo":s.cannon.ammo,
 			"power":s.power,"flip":s.flip_ticks,"shield":s.health.shield,"dash":s.dash.cooldown,"alive":s.health.hp > 0})
 	return players
@@ -304,6 +311,8 @@ func advance(dt: float) -> void:
 	abilities.cleanup()
 	if config.mode_id == &"training":
 		respawn_training()
+	elif config.mode_id == &"team":
+		outcome = Config.Team.evaluate(snapshot(),tick >= config.round_duration*60)
 	else:
 		outcome = FFA.evaluate(snapshot(), tick >= config.round_duration*60)
 	update_markers()
@@ -328,7 +337,7 @@ func update_markers() -> void:
 	for i in ships.size():
 		var ship := ships[i]
 		markers[i].visible = ship.visible
-		markers[i].position = ship.position - Vector2(50,68)
+		markers[i].position = ship.position - Vector2(60,68)
 		if not ship.visible:
 			trails[i].clear_points()
 			vectors[i].clear_points()

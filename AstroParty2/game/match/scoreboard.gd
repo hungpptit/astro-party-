@@ -15,7 +15,13 @@ func reset(settings: Config) -> void:
 	finished = false
 	winner = 0
 	for slot in config.slots:
-		scores[slot.slot_id] = 0
+		scores[slot.team_id if config.mode_id == &"team" else slot.slot_id] = 0
+
+func score_for_slot(slot_id: int) -> int:
+	for slot in config.slots:
+		if slot.slot_id == slot_id:
+			return scores[slot.team_id if config.mode_id == &"team" else slot_id]
+	return 0
 
 func commit(round_id: int, outcome: Dictionary, tick: int) -> bool:
 	if finished or round_id != history.size()+1:
@@ -27,6 +33,9 @@ func commit(round_id: int, outcome: Dictionary, tick: int) -> bool:
 		scores[id] += 1
 	history.append({"round_id":round_id,"winner":id,"reason":outcome.reason,
 		"round_end_tick":tick,"scores":scores.duplicate()})
+	if config.mode_id == &"team":
+		history.back()["hp"] = outcome.get("hp",{}).duplicate()
+		history.back()["capacity"] = outcome.get("capacity",{}).duplicate()
 	finished = scores.get(id,0) >= config.rounds_to_win or round_id >= config.round_cap
 	if finished:
 		winner = FFA.leader(scores)

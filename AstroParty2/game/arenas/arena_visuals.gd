@@ -786,7 +786,27 @@ func draw_overlay(canvas: Node2D) -> void:
 	if world == null or director == null:
 		return
 
-	# 1. Overcharge global ship energy auras (3 crackling arcs + sparks + halo)
+	# 1. Team Battle ally/enemy shape indicators (drawn independently of ship slot colors)
+	if world.config != null and world.config.mode_id == &"team":
+		for ship in world.ships:
+			if ship.health.hp <= 0:
+				continue
+			if ship.team_id == 1:
+				var tc := Color("65ecff", 0.86)
+				canvas.draw_arc(ship.position, 29.0, PI - 0.55, PI + 0.55, 8, tc, 2.6, true)
+				canvas.draw_arc(ship.position, 29.0, -0.55, 0.55, 8, tc, 2.6, true)
+			elif ship.team_id == 2:
+				var tc := Color("ff7b54", 0.88)
+				for sign_y: float in [-1.0, 1.0]:
+					var dp: Vector2 = ship.position + Vector2(0.0, sign_y * 30.0)
+					canvas.draw_colored_polygon(PackedVector2Array([
+						dp + Vector2(0.0, -5.0),
+						dp + Vector2(5.0, 0.0),
+						dp + Vector2(0.0, 5.0),
+						dp + Vector2(-5.0, 0.0),
+					]), tc)
+
+	# 1b. Overcharge global ship energy auras (3 crackling arcs + sparks + halo)
 	if director.running(&"overcharge"):
 		var oc: Color = EVENT_COLORS[&"overcharge"]
 		for ship in world.ships:

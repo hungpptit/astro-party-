@@ -65,7 +65,7 @@ func reset(map: Arena,seed_value: int,gen: int,config,previous := &"") -> void:
 	intensity = config.event_intensity
 	placement.seed = hash([seed_value,"event_positions"])
 	if config.events_enabled:
-		schedule = plan(seed_value,config.round_duration*HZ,config.mode_id == &"ffa",previous)
+		schedule = plan(seed_value,config.round_duration*HZ,config.mode_id in [&"ffa",&"team"],previous)
 
 func finish() -> void:
 	var old: StringName = current.get("kind",&"")
