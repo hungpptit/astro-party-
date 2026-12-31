@@ -1,6 +1,7 @@
 param(
     [string]$Godot = "godot",
     [switch]$Graphics,
+    [switch]$CaptureAudio,
     [switch]$Exclusive
 )
 
@@ -28,6 +29,10 @@ Invoke-GodotTest "phase_four" "Phase 4 checks=[1-9][0-9]* failures=0" $fixed
 Invoke-GodotTest "phase_five" "Phase 5 checks=[1-9][0-9]* failures=0" $fixed
 Invoke-GodotTest "phase_six" "Phase 6 checks=[1-9][0-9]* failures=0" $fixed
 Invoke-GodotTest "phase_seven" "Phase 7 checks=[1-9][0-9]* failures=0" $fixed
+Invoke-GodotTest "phase_eight" "Phase 8 checks=[1-9][0-9]* failures=0" $fixed
+if ($CaptureAudio) {
+    Invoke-GodotTest "phase_eight" "Phase 8 checks=[1-9][0-9]* failures=0" @("--resolution","960x540") @("--capture")
+}
 if ($Graphics) {
     Invoke-GodotTest "movement" "Movement failures: 0" @("--resolution","960x540")
     foreach ($size in @("1280x720","1680x720")) {

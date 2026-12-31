@@ -1,12 +1,14 @@
 extends CharacterBody2D
 
 const Catalog = preload("res://data/catalog.gd")
+const Visual25D = preload("res://game/entities/ship/ship_visual.gd")
 var power: StringName = &""
 var team_id := 0
 var flip_ticks := 0
 var decoy_ticks := 0
 var decoy_pos: Vector2
 var decoy_angle: float
+var visual_25d: Node2D
 
 func clear_effects() -> void:
 	power = &""
@@ -24,6 +26,21 @@ var protection := 0.0
 
 func _ready() -> void:
 	health.destroyed.connect(_on_destroyed)
+	visual_25d = Visual25D.new()
+	visual_25d.name = "Visual25D"
+	add_child(visual_25d)
+
+func draw_decoy(canvas: Node2D) -> void:
+	if visual_25d != null:
+		visual_25d.draw_decoy(canvas)
+
+func trigger_muzzle() -> void:
+	if visual_25d != null:
+		visual_25d.trigger_muzzle()
+
+func trigger_hit(is_shield: bool) -> void:
+	if visual_25d != null:
+		visual_25d.trigger_hit(is_shield)
 
 func _on_destroyed(_source: int) -> void:
 	clear_effects()
@@ -50,6 +67,8 @@ func restart(origin: Vector2) -> void:
 	protection = 1.0
 	$Hurtbox.collision_layer = 4
 	show()
+	if visual_25d != null:
+		visual_25d.reset_state()
 	queue_redraw()
 
 func simulate(cmd: Command, dt: float, bounds: Vector2, wraps: bool) -> void:
@@ -71,6 +90,8 @@ func simulate(cmd: Command, dt: float, bounds: Vector2, wraps: bool) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	if visual_25d != null:
+		return
 	var cyan := accent
 	if health.shield > 0:
 		draw_arc(Vector2.ZERO,34,0,TAU,48,Color("82b4ff"),4,true)

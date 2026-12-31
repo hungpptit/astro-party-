@@ -1,5 +1,8 @@
 extends Node
 
+var settings := preload("res://core/settings_store.gd").new()
+@onready var audio := preload("res://core/game_audio.gd").new()
+
 @onready var status_label: Label = $SmokeUI/MarginContainer/VBoxContainer/StatusLabel
 @onready var input_label: Label = $SmokeUI/MarginContainer/VBoxContainer/InputLabel
 
@@ -15,9 +18,15 @@ const REQUIRED_ACTIONS: Array[StringName] = [
 func _ready() -> void:
 	var game := preload("res://game/match/match_controller.gd").new()
 	add_child(game)
+	add_child(audio)
+	audio.attach(game)
+	settings.load_settings()
 	var screen := preload("res://ui/ffa_screen.gd").new()
 	screen.game = game
+	screen.audio = audio
+	screen.preferences = settings
 	add_child(screen)
+	settings.changed.connect(screen.refresh)
 	screen.z_index = 20
 	$SmokeUI.visible = false
 	$SmokeUI/MarginContainer.position.y = 130
@@ -33,7 +42,7 @@ func _ready() -> void:
 		action_status = "MISSING: %s" % ", ".join(missing_actions)
 
 	status_label.text = (
-		"AstroParty2 — Bot & Training 0.5.0\n"
+		"AstroParty2 — %s\n" % ProjectSettings.get_setting("application/config/version")
 		+ "Viewport: %dx%d | Physics: %d Hz | Renderer: %s\n"
 		+ "InputMap: %s"
 	) % [

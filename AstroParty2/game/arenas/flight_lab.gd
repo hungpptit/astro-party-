@@ -1,5 +1,18 @@
 extends Node2D
 
+# Presentation only. Consumers must not advance simulation or use its RNG.
+signal feedback(event: Dictionary)
+
+func cue(kind: StringName,source: int,pos: Vector2,angle := 0.0,target := 0,uid := 0,amount := 0) -> void:
+	feedback.emit({"kind":kind,"generation":resolver.generation,"tick":tick,
+		"source":source,"target":target,"position":pos,"angle":angle,"id":uid,"amount":amount})
+
+func _feedback_damage(source: int,target: int,hp: int,shield: int,dead: bool) -> void:
+	var pos: Vector2 = targets[target].position
+	if shield>0: cue(&"shield",source,pos,0.0,target,0,shield)
+	if hp>0: cue(&"damage_applied",source,pos,0.0,target,0,hp)
+	if dead: cue(&"ship_destroyed",source,pos,0.0,target)
+
 const Arena = preload("res://game/arenas/arena.gd")
 const Arenas = preload("res://game/arenas/arena_catalog.gd")
 const Director = preload("res://game/events/event_director.gd")
@@ -53,6 +66,10 @@ var outcome: Variant = null
 var trace: Array = []
 
 func _ready() -> void:
+	resolver.applied.connect(_feedback_damage)
+	pickups.collected.connect(func(id,pos): cue(&"pickup",id,pos))
+	director.teleported.connect(func(id,_entry,dest): cue(&"portal",id,dest))
+	director.warning.connect(func(_info): cue(&"warning",0,SIZE/2))
 	if config == null:
 		config = Config.new()
 		config.slots.assign([Slot.new(1,Slot.KEYBOARD),Slot.new(2,Slot.KEYBOARD)])
@@ -180,7 +197,10 @@ func restart(generation := 1, index := 1) -> void:
 		trails[i].clear_points()
 		vectors[i].clear_points()
 	if config.is_pve():
-		if not pve: pve = PvE.new()
+		if not pve:
+			pve = PvE.new()
+			pve.telegraph.connect(func(info): cue(&"warning",0,info.origin))
+			pve.phase_changed.connect(func(_phase): cue(&"phase",0,SIZE/2))
 		pve.reset(self)
 	update_markers()
 	if visuals != null:
@@ -233,6 +253,7 @@ func respawn_training() -> void:
 		for p in candidates:
 			if arena.safe(p,48,zones):
 				ships[i].restart(p)
+				cue(&"respawned",pilots[i].slot,p)
 				ships[i].rotation = (SIZE/2-p).angle()
 				pilots[i].reset()
 				break
@@ -282,12 +303,17 @@ func advance(dt: float) -> void:
 		var cmd: Pilot.Command = commands[i]
 		if not cmd.dash_requested or ship.dash.cooldown > 0:
 			director.pull(ship,dt)
+		var dashing := cmd.dash_requested and ship.dash.cooldown<=0.000001
 		ship.simulate(cmd,dt,SIZE,wraps)
+		if dashing: cue(&"dash_started",cmd.slot_id,ship.position,ship.rotation)
 		if has_gates:
 			director.transit(cmd.slot_id,bodies,tick,danger)
 		var use_power := cmd.fire_pressed and ship.power != &""
+		var ammo := ship.cannon.ammo
 		var fired := ship.cannon.step(dt,cmd.fire_pressed and not use_power,director.recharge_factor())
+		if ship.cannon.ammo>ammo: cue(&"reload",cmd.slot_id,ship.position)
 		if use_power:
+			cue(ship.power,cmd.slot_id,ship.position,ship.rotation)
 			abilities.activate(cmd.slot_id,tick)
 		elif fired:
 			ship.protection = 0
@@ -299,6 +325,7 @@ func advance(dt: float) -> void:
 			bullet.launch(cmd.slot_id,ship)
 			add_child(bullet)
 			rounds.append(bullet)
+			cue(&"shot_fired",cmd.slot_id,ship.position,ship.rotation,0,serial)
 		if ship.position.distance_to(before[i].pos) > 50:
 			trails[i].clear_points()
 		trails[i].add_point(ship.position)
@@ -315,6 +342,8 @@ func advance(dt: float) -> void:
 		var bullet := rounds[j]
 		var victims := bodies if bullet.source_slot>=PvE.FIRST_ID else targets
 		if bullet.sweep(dt,SIZE,wraps,victims,tick,hits,arena.obstacles):
+			if bullet.impact:
+				cue(&"projectile_impact",bullet.source_slot,bullet.contact,bullet.rotation,bullet.victim_id,bullet.hit_id)
 			rounds.remove_at(j)
 			bullet.free()
 	abilities.advance(tick,hits)

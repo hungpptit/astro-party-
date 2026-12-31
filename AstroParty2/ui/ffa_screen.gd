@@ -1,7 +1,17 @@
 extends Control
 
+var audio
+var preferences
+const LocaleText = preload("res://core/locale_text.gd")
+
+func key_label(index: int,suffix: String) -> String:
+	var action := "p%d_%s" % [index+1,suffix]
+	return OS.get_keycode_string(preferences.bindings[action]) if preferences else KEYS[index].split("   /   ")[0 if suffix=="turn" else 1]
+
 const Catalog = preload("res://data/catalog.gd")
+const ShipVis = preload("res://game/entities/ship/ship_visual.gd")
 var hulls := [0,0,0,0]
+var previews: Array[ColorRect] = []
 var guide_open := false
 var guide_button: Button
 
@@ -256,7 +266,8 @@ func style(fill: Color, border: Color) -> StyleBoxFlat:
 
 func button(caption: String, rect: Rect2, callback: Callable, color := WHITE, primary := false, font_px := 25) -> Button:
 	var b := Button.new()
-	b.text = caption
+	b.text = LocaleText.label(caption)
+	if audio: b.pressed.connect(audio.click)
 	b.position = rect.position
 	b.size = rect.size
 	b.add_theme_font_size_override("font_size",font_px)
@@ -277,12 +288,34 @@ func refresh() -> void:
 		b.hide()
 		b.queue_free()
 	buttons.clear()
+	for pv in previews:
+		pv.hide()
+		pv.queue_free()
+	previews.clear()
 	if guide_open:
+		for i in 4:
+			var ship_id: StringName = Catalog.SHIPS.keys()[i]
+			var pv := ShipVis.create_preview(CYAN, ship_id, 140.0, 1.8)
+			pv.position = Vector2(112 + 426 * i + 209 - 70.0, 322 - 70.0)
+			add_child(pv)
+			previews.append(pv)
 		button("BACK TO LOBBY",Rect2(660,905,600,76),toggle_guide,CYAN,true)
 	elif not confirm.is_empty():
 		button("Cancel",Rect2(625,590,320,76),ask.bind(""))
 		button("Confirm",Rect2(975,590,320,76),accept,COLORS[1],true)
 	elif game.state == State.LOBBY:
+		for i in 4:
+			if training and i >= 2:
+				continue
+			var target := training and i == 1
+			var empty: bool = choices[i] == 2 and not (target and dummy)
+			if not empty:
+				var sid: StringName = Catalog.SHIPS.keys()[hulls[i]]
+				var col: Color = COLORS[i]
+				var pv := ShipVis.create_preview(col, sid, 108.0, 1.32)
+				pv.position = Vector2(112 + 426 * i + 209 - 54.0, 335 - 54.0)
+				add_child(pv)
+				previews.append(pv)
 		for i in 4:
 			if training and i>0:
 				continue
@@ -387,7 +420,11 @@ func _process(_dt: float) -> void:
 		queue_redraw()
 
 func line_at(x: float,y: float,w: float,caption: String,px: int,color := WHITE,align := HORIZONTAL_ALIGNMENT_CENTER) -> void:
-	draw_string(ThemeDB.fallback_font,Vector2(x,y),caption,align,w,px,color)
+	var translated := LocaleText.label(caption)
+	if translated!=caption:
+		while px>14 and ThemeDB.fallback_font.get_string_size(translated,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>w:
+			px-=1
+	draw_string(ThemeDB.fallback_font,Vector2(x,y),translated,align,w,px,color)
 
 func panel(rect: Rect2,fill := Color("101c34"),border := Color("30415d")) -> void:
 	draw_rect(rect,fill)
@@ -443,12 +480,7 @@ func lobby_art() -> void:
 		draw_arc(center,55,0,TAU,48,Color(c,0.25),2,true)
 		if empty:
 			line_at(x,352,418,"+",48,c)
-		else:
-			draw_set_transform(center,0)
-			draw_colored_polygon(Catalog.hull(Catalog.SHIPS.keys()[hulls[i]]),c)
-			draw_set_transform(Vector2.ZERO)
-			draw_circle(center,7,INK)
-		var hint: String = [KEYS[i],"AUTO PILOT","OPEN SLOT","LB   /   A"][choices[i]]
+		var hint: String = [key_label(i,"turn")+"   /   "+key_label(i,"fire"),"AUTO PILOT","OPEN SLOT","LB   /   A"][choices[i]]
 		line_at(x,746,418,"STATIONARY TARGET" if target else hint,21,WHITE)
 		if not empty:
 			var stats = Catalog.SHIPS.values()[hulls[i]]
@@ -474,9 +506,9 @@ func lobby_art() -> void:
 		line_at(1012,340,740,"Practice controls",36,WHITE,HORIZONTAL_ALIGNMENT_LEFT)
 		var pad: bool = choices[0]==3
 		var hints := [
-			["Turn", "Hold LB" if pad else "Hold 1"],
-			["Dash", "Double-tap LB" if pad else "Double-tap 1"],
-			["Fire or use power", "Tap A" if pad else "Tap 2"],
+			["Turn", "Hold LB" if pad else "Hold "+key_label(0,"turn")],
+			["Dash", "Double-tap LB" if pad else "Double-tap "+key_label(0,"turn")],
+			["Fire or use power", "Tap A" if pad else "Tap "+key_label(0,"fire")],
 			["Reset practice", "Esc   /   Restart round"]
 		]
 		for i in hints.size():
@@ -504,9 +536,7 @@ func draw_guide() -> void:
 		var stats = Catalog.SHIPS.values()[i]
 		var details := ship_details(stats)
 		panel(Rect2(x,235,418,605))
-		draw_set_transform(Vector2(x+209,322),0,Vector2(1.7,1.7))
-		draw_colored_polygon(Catalog.hull(stats.ship_id),CYAN)
-		draw_set_transform(Vector2.ZERO)
+		draw_arc(Vector2(x+209,322),66,0,TAU,48,Color(CYAN,0.22),2,true)
 		line_at(x,430,418,String(stats.ship_id).capitalize(),36,CYAN)
 		line_at(x,485,418,details[0],22)
 		line_at(x,521,418,details[1],21,DIM)

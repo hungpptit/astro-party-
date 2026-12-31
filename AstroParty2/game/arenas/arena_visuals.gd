@@ -4,13 +4,15 @@ extends Node2D
 # Owns no gameplay logic, timers, collisions, or gameplay RNG.
 const Arena = preload("res://game/arenas/arena.gd")
 const Director = preload("res://game/events/event_director.gd")
+const ShipVis = preload("res://game/entities/ship/ship_visual.gd")
 const BACKDROP_SHADER := preload("res://assets/shaders/space_backdrop.gdshader")
 const FLUX_SHADER := preload("res://assets/shaders/flux_well.gdshader")
 const PRESSURE_SHADER := preload("res://assets/shaders/zone_pressure.gdshader")
 
 const SIZE := Vector2(1920.0, 1080.0)
-const MAX_PARTICLES := 120
-const MAX_SHOCKWAVES := 24
+const MAX_PARTICLES := 140
+const MAX_SHOCKWAVES := 28
+const MAX_DEBRIS := 48
 const STATE_PAUSED := 3
 
 const EVENT_COLORS := {
@@ -55,10 +57,14 @@ var tracked_generation := -1
 var tracked_rocks := {}
 var particles: Array[Dictionary] = []
 var shockwaves: Array[Dictionary] = []
+var debris: Array[Dictionary] = []
 var supply_flashes: Array[Dictionary] = []
 var rock_polys: Array[PackedVector2Array] = []
 var emit_acc := 0.0
+var exhaust_acc := 0.0
+var shake_mag := 0.0
 var tracked_enemies := {}
+var feedback_destroyed_ids := {}
 var tracked_allies := {}
 var tracked_pve_wave := 0
 var tracked_pve_phase := 0
@@ -138,6 +144,8 @@ func attach(world_node: Node2D) -> void:
 	add_child(pressure_rect)
 
 	world.arena_changed.connect(_on_arena_changed)
+	if world.has_signal("feedback"):
+		world.feedback.connect(_on_world_feedback)
 	director.warning.connect(_on_event_warning)
 	director.activated.connect(_on_event_activated)
 	director.ended.connect(_on_event_ended)
@@ -151,11 +159,15 @@ func attach(world_node: Node2D) -> void:
 func _exit_tree() -> void:
 	particles.clear()
 	shockwaves.clear()
+	debris.clear()
 	tracked_rocks.clear()
 	supply_flashes.clear()
 	tracked_enemies.clear()
+	feedback_destroyed_ids.clear()
 	tracked_allies.clear()
 	pve_snap.clear()
+	if is_instance_valid(world):
+		world.position = Vector2.ZERO
 
 
 func _on_arena_changed(new_arena: Arena) -> void:
@@ -182,14 +194,20 @@ func _apply_arena(new_arena: Arena) -> void:
 func reset_round() -> void:
 	particles.clear()
 	shockwaves.clear()
+	debris.clear()
 	tracked_rocks.clear()
 	supply_flashes.clear()
 	tracked_enemies.clear()
+	feedback_destroyed_ids.clear()
 	tracked_allies.clear()
 	tracked_pve_wave = 0
 	tracked_pve_phase = 0
 	pve_snap.clear()
 	emit_acc = 0.0
+	exhaust_acc = 0.0
+	shake_mag = 0.0
+	if is_instance_valid(world):
+		world.position = Vector2.ZERO
 	if director != null:
 		tracked_generation = director.generation
 	if flux_rect != null:
@@ -207,6 +225,164 @@ func sync_from_snapshot(snap: Dictionary) -> void:
 	tracked_rocks.clear()
 	for rock in snap.get("rocks", []):
 		tracked_rocks[int(rock.id)] = rock.pos
+
+
+func _get_prefs() -> Dictionary:
+	if is_instance_valid(world):
+		var root_node := world.get_parent()
+		if root_node != null and root_node.get_parent() != null:
+			var app := root_node.get_parent()
+			var st = app.get("settings")
+			if st != null and st.get("values") is Dictionary:
+				return st.values
+	return {"reduce_flash": false, "shake": true, "particles": 1.0}
+
+
+func _scaled_count(base_count: int) -> int:
+	var scale_f := float(_get_prefs().get("particles", 1.0))
+	if scale_f <= 0.01:
+		return 0
+	return maxi(1, roundi(float(base_count) * scale_f))
+
+
+func _add_shake(amount: float) -> void:
+	var prefs := _get_prefs()
+	if not bool(prefs.get("shake", true)):
+		return
+	var mult := 0.45 if bool(prefs.get("reduce_flash", false)) else 1.0
+	shake_mag = minf(14.0, shake_mag + amount * mult)
+
+
+func _add_debris(pos: Vector2, vel: Vector2, ang: float, spin: float, sz: float, max_life: float, color: Color) -> void:
+	if debris.size() >= MAX_DEBRIS:
+		debris.pop_front()
+	debris.append({
+		"pos": pos,
+		"vel": vel,
+		"ang": ang,
+		"spin": spin,
+		"size": sz,
+		"life": 0.0,
+		"max_life": max_life,
+		"color": color,
+	})
+
+
+func _on_world_feedback(ev: Dictionary) -> void:
+	if world == null or director == null or _is_paused():
+		return
+	if int(ev.get("generation", -1)) != director.generation:
+		return
+	var kind: StringName = ev.get("kind", &"")
+	var pos: Vector2 = ev.get("position", Vector2.ZERO)
+	var ang: float = float(ev.get("angle", 0.0))
+	var src := int(ev.get("source", 0))
+	var tgt := int(ev.get("target", 0))
+	var prefs := _get_prefs()
+	var flash_mul := 0.45 if bool(prefs.get("reduce_flash", false)) else 1.0
+
+	match kind:
+		&"shot_fired":
+			var shooter = world.bodies.get(src)
+			var accent := Color("65ecff")
+			var muzzle_dist := 28.0
+			if shooter != null:
+				accent = shooter.accent
+				if shooter.stats != null:
+					var prof := ShipVis.ship_profile(shooter.stats.ship_id)
+					muzzle_dist = Vector2(prof.muzzle).x
+				if shooter.has_method("trigger_muzzle"):
+					shooter.trigger_muzzle()
+			var muzzle_pos := pos + Vector2.from_angle(ang) * muzzle_dist
+			if is_instance_valid(arena) and arena.wraps:
+				muzzle_pos = muzzle_pos.posmodv(SIZE)
+			var n_sparks := _scaled_count(4)
+			for i in n_sparks:
+				var spread := ang + vrng.randf_range(-0.48, 0.48)
+				var spd := vrng.randf_range(95.0, 210.0)
+				var sc := Color("fff1b8") if i == 0 else accent
+				_add_particle(muzzle_pos, Vector2.from_angle(spread) * spd, vrng.randf_range(1.6, 2.8), 0.16, Color(sc, flash_mul))
+			_add_shake(1.1)
+
+		&"projectile_impact":
+			var back := ang + PI
+			if tgt == 0:
+				_add_shockwave(pos, 2.0, 22.0, 0.18, Color("ffd27d", flash_mul), 2.2)
+				var n_w := _scaled_count(7)
+				for i in n_w:
+					var sa := back + vrng.randf_range(-1.05, 1.05)
+					_add_particle(pos, Vector2.from_angle(sa) * vrng.randf_range(75.0, 200.0), vrng.randf_range(1.8, 3.0), 0.24, Color("ffd27d" if i % 2 == 0 else "ff8c38", flash_mul))
+			else:
+				var n_h := _scaled_count(5)
+				for i in n_h:
+					var sa := back + vrng.randf_range(-1.25, 1.25)
+					_add_particle(pos, Vector2.from_angle(sa) * vrng.randf_range(65.0, 175.0), vrng.randf_range(1.8, 2.9), 0.22, Color("fff1b8" if src < 100 else "ff5e7e", flash_mul))
+
+		&"shield":
+			var target_body = world.targets.get(tgt)
+			if target_body != null and target_body.has_method("trigger_hit"):
+				target_body.trigger_hit(true)
+			_add_shockwave(pos, 20.0, 56.0, 0.26, Color("82b4ff", flash_mul), 3.4)
+			var n_sh := _scaled_count(7)
+			if n_sh > 0:
+				_emit_burst(pos, n_sh, 70.0, 180.0, Color("82b4ff", flash_mul), 2.5, 0.28)
+			_add_shake(2.1)
+
+		&"damage_applied":
+			var target_ship = world.targets.get(tgt)
+			if target_ship != null and target_ship.has_method("trigger_hit"):
+				target_ship.trigger_hit(false)
+			var dmg_col := Color("ff8c38") if tgt >= 100 else Color("ff5e7e")
+			_add_shockwave(pos, 10.0, 44.0, 0.24, Color(dmg_col, flash_mul), 2.8)
+			var n_dmg := _scaled_count(7)
+			if n_dmg > 0:
+				_emit_burst(pos, n_dmg, 70.0, 195.0, Color("ffd27d", flash_mul), 2.6, 0.28)
+			if int(ev.get("amount", 0)) >= 15:
+				_add_shake(3.4)
+
+		&"ship_destroyed":
+			feedback_destroyed_ids[tgt] = true
+			var dead_ship = world.targets.get(tgt)
+			var exp_col := Color("ff8c38")
+			var is_boss := false
+			if dead_ship != null:
+				if dead_ship.get("accent") != null:
+					exp_col = dead_ship.accent
+				elif dead_ship.get("kind") != null:
+					exp_col = _enemy_color(dead_ship.kind, int(pve_snap.get("phase", 1)))
+					is_boss = dead_ship.kind == &"warden"
+			var ring_r := 190.0 if is_boss else (105.0 if tgt < 100 else 66.0)
+			_add_shockwave(pos, 12.0, ring_r, 0.52 if tgt < 100 else 0.42, Color(exp_col, flash_mul), 5.0)
+			_add_shockwave(pos, 8.0, ring_r * 0.58, 0.34, Color("fff8dc", flash_mul), 3.4)
+			var n_exp := _scaled_count(20 if is_boss else (16 if tgt < 100 else 10))
+			if n_exp > 0:
+				_emit_burst(pos, n_exp, 75.0, 260.0 if tgt < 100 else 210.0, Color(exp_col, flash_mul), 3.4, 0.48)
+				_emit_burst(pos, maxi(1, n_exp / 2), 45.0, 165.0, Color("ffd27d", flash_mul), 2.8, 0.36)
+			var n_deb := _scaled_count(8 if tgt < 100 else 5)
+			for i in n_deb:
+				var da := vrng.randf() * TAU
+				var dv := Vector2.from_angle(da) * vrng.randf_range(85.0, 235.0)
+				_add_debris(pos, dv, vrng.randf() * TAU, vrng.randf_range(-9.0, 9.0), vrng.randf_range(4.0, 7.5), vrng.randf_range(0.32, 0.52), exp_col.lerp(Color("c6d8f2"), 0.4))
+			_add_shake(7.2 if (tgt < 100 or is_boss) else 4.2)
+
+		&"dash_started":
+			var dasher = world.bodies.get(src)
+			var dc: Color = dasher.accent if dasher != null else ICE
+			var nozzles: Array = ShipVis.ship_profile(dasher.stats.ship_id).nozzles if (dasher != null and dasher.stats != null) else [{"pos": Vector2(-23.5, -7.8)}, {"pos": Vector2(-23.5, 7.8)}]
+			_add_shockwave(pos, 12.0, 62.0, 0.24, Color(dc, 0.85 * flash_mul), 3.2)
+			var n_dash := _scaled_count(8)
+			for i in n_dash:
+				var da := ang + PI + vrng.randf_range(-0.42, 0.42)
+				var noz_pos: Vector2 = nozzles[i % nozzles.size()].pos
+				var dp := pos + noz_pos.rotated(ang)
+				_add_particle(dp, Vector2.from_angle(da) * vrng.randf_range(120.0, 260.0), vrng.randf_range(2.2, 3.6), 0.26, Color("fff8dc" if i < 2 else dc, flash_mul))
+			_add_shake(1.8)
+
+		&"respawned":
+			_add_shockwave(pos, 64.0, 14.0, 0.35, ICE, 3.4)
+			var n_res := _scaled_count(10)
+			if n_res > 0:
+				_emit_burst(pos, n_res, 50.0, 160.0, ICE, 2.8, 0.35)
 
 
 func _on_event_warning(info: Dictionary) -> void:
@@ -320,6 +496,9 @@ func _process(dt: float) -> void:
 	if not paused:
 		anim_time += dt
 		_step_fx(dt)
+	else:
+		shake_mag = 0.0
+		world.position = Vector2.ZERO
 
 	_update_shaders()
 	queue_redraw()
@@ -347,6 +526,57 @@ func _step_fx(dt: float) -> void:
 		f.life += dt
 		if f.life >= f.max_life:
 			supply_flashes.remove_at(i)
+
+	for i in range(debris.size() - 1, -1, -1):
+		var d: Dictionary = debris[i]
+		d.life += dt
+		if d.life >= d.max_life:
+			debris.remove_at(i)
+			continue
+		d.pos += d.vel * dt
+		d.vel *= exp(-2.4 * dt)
+		d.ang += float(d.spin) * dt
+
+	if shake_mag > 0.05 and world != null and world.outcome == null and bool(_get_prefs().get("shake", true)):
+		shake_mag = maxf(0.0, shake_mag - dt * 30.0)
+		world.position = Vector2(vrng.randf_range(-1.0, 1.0), vrng.randf_range(-1.0, 1.0)) * shake_mag
+	elif world != null:
+		shake_mag = 0.0
+		world.position = Vector2.ZERO
+
+	exhaust_acc += dt
+	var do_exhaust := exhaust_acc >= 0.04
+	if do_exhaust:
+		exhaust_acc = 0.0
+		if _scaled_count(1) > 0 and world != null and world.config != null:
+			for i in world.ships.size():
+				var ship = world.ships[i]
+				if ship.health.hp <= 0 or ship.stats == null:
+					continue
+				if ship.visual_25d != null:
+					ship.visual_25d.reduce_flash = bool(_get_prefs().get("reduce_flash", false))
+				if i < world.config.slots.size() and world.config.slots[i].controller_type == world.config.Slot.DUMMY:
+					continue
+				var fwd := Vector2.from_angle(ship.rotation)
+				var thr := clampf(ship.velocity.dot(fwd) / maxf(1.0, ship.stats.speed), 0.0, 1.0)
+				var dashing: bool = ship.dash.remaining > 0.01
+				if not dashing and thr <= 0.35:
+					continue
+				var prof := ShipVis.ship_profile(ship.stats.ship_id)
+				var nozzles: Array = prof.nozzles
+				var is_phantom: bool = ship.stats.ship_id == &"phantom"
+				for n_raw in nozzles:
+					var nd: Dictionary = n_raw
+					if not dashing and vrng.randf() > (0.35 if is_phantom else 0.50):
+						continue
+					var npos: Vector2 = ship.position + Vector2(nd.pos).rotated(ship.rotation)
+					if is_instance_valid(arena) and arena.wraps:
+						npos = npos.posmodv(SIZE)
+					var l_scale := float(nd.len)
+					var pvel := -fwd * vrng.randf_range(90.0 if dashing else 45.0, (190.0 if dashing else 105.0) * l_scale) + Vector2(vrng.randf_range(-22.0, 22.0), vrng.randf_range(-22.0, 22.0))
+					var pcol: Color = Color("fffdf2") if (dashing and vrng.randf() < 0.45) else ship.accent
+					var plife := 0.16 if is_phantom else (0.28 if dashing else 0.20)
+					_add_particle(npos, pvel, vrng.randf_range(1.6, 3.0 if dashing else 2.2), plife, pcol)
 
 	emit_acc += dt
 	var do_emit := emit_acc >= 0.04
@@ -497,7 +727,7 @@ func _step_pve_fx(do_emit: bool) -> void:
 	var in_rest := int(pve_snap.get("rest", 0)) > 0
 	if not ended_now and not in_rest:
 		for prev_id in tracked_enemies:
-			if not seen.has(prev_id):
+			if not seen.has(prev_id) and not feedback_destroyed_ids.has(prev_id):
 				var old_e: Dictionary = tracked_enemies[prev_id]
 				var pos: Vector2 = old_e.pos
 				var k: StringName = old_e.kind
@@ -506,6 +736,7 @@ func _step_pve_fx(do_emit: bool) -> void:
 				var burst := 24 if k == &"warden" else (14 if k == &"turret" else (11 if k == &"chaser" else 8))
 				_add_shockwave(pos, 14.0, end_r, 0.45 if k != &"warden" else 0.68, ec, 4.0 if k != &"warden" else 6.0)
 				_emit_burst(pos, burst, 65.0, 220.0 if k != &"warden" else 310.0, ec, 3.2, 0.44)
+	feedback_destroyed_ids.clear()
 	tracked_enemies = seen
 
 
@@ -1193,12 +1424,22 @@ func draw_overlay(canvas: Node2D) -> void:
 		var c: Color = s.color
 		canvas.draw_arc(s.pos, r, 0.0, TAU, segs, Color(c, (1.0 - t) * 0.9), maxf(1.0, float(s.width) * (1.0 - t * 0.6)), true)
 
-	# 4. Particles (embers, rock sparks, flux stardust, pressure burn sparks)
+	# 4. Particles & spinning metallic debris shards
 	for p in particles:
 		var t := float(p.life) / float(p.max_life)
 		var alpha := (1.0 - t) * (1.0 - t)
 		var c: Color = p.color
 		canvas.draw_circle(p.pos, float(p.size) * (1.0 - t * 0.45), Color(c, alpha))
+	for d in debris:
+		var dt_norm := float(d.life) / float(d.max_life)
+		var da := (1.0 - dt_norm) * 0.92
+		var sz := float(d.size) * (1.0 - dt_norm * 0.35)
+		var dc: Color = d.color
+		canvas.draw_set_transform(d.pos, float(d.ang))
+		canvas.draw_colored_polygon(PackedVector2Array([
+			Vector2(sz, 0.0), Vector2(-sz * 0.5, sz * 0.55), Vector2(-sz * 0.8, -sz * 0.35)
+		]), Color(dc, da))
+		canvas.draw_set_transform(Vector2.ZERO)
 
 	# 5. Cinematic event alert banner
 	_draw_event_banner(canvas)

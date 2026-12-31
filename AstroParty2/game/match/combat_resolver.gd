@@ -1,5 +1,7 @@
 extends RefCounted
 
+signal applied(source: int,target: int,hp: int,shield: int,dead: bool)
+
 var generation := 0
 var seen := {}
 var deaths: Array[int] = []
@@ -35,6 +37,9 @@ func resolve(hits: Array, bodies: Dictionary, tick: int) -> void:
 		damage[id] = total
 	for id in damage:
 		var hp = bodies[id].health
+		var old_hp: int = hp.hp
+		var old_shield: int = hp.shield
 		hp.damage(damage[id],sources[id])
+		applied.emit(sources[id],id,old_hp-hp.hp,old_shield-hp.shield,hp.hp==0)
 		if hp.hp == 0:
 			deaths.append(id)

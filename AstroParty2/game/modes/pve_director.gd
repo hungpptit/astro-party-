@@ -101,6 +101,7 @@ func fire(w,e: Enemy,angles: Array) -> void:
 		w.serial += 1
 		shot.hit_id = w.serial
 		shot.volley = volley
+		if w.serial==volley: w.cue(&"enemy_shot",e.id,e.position,angle,0,volley)
 		shot.generation = w.resolver.generation
 		shot.source_slot = e.id
 		shot.initial = false
@@ -195,6 +196,7 @@ func revive(w) -> void:
 		s.restart(pos)
 		s.health.hp = ceili(s.stats.hp*0.5)
 		s.protection = 2.0
+		w.cue(&"respawned",w.pilots[i].slot,pos)
 		w.pilots[i].reset()
 		pending_revive.erase(i)
 

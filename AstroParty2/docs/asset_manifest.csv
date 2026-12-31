@@ -3,3 +3,5 @@ ART-PLACEHOLDER-01,procedural_geometry,vfx/ship,Project Team,Godot Primitive / C
 ART-SHADER-01,res://assets/shaders/space_backdrop.gdshader,shader/arena,Project Team,Original GLSL 2D,Original,None,1920x1080 procedural,active,Dev
 ART-SHADER-02,res://assets/shaders/flux_well.gdshader,shader/event,Project Team,Original GLSL 2D,Original,None,230px radius wrap-aware,active,Dev
 ART-SHADER-03,res://assets/shaders/zone_pressure.gdshader,shader/event,Project Team,Original GLSL 2D,Original,None,1920x1080 dynamic storm,active,Dev
+AUD-SFX-01,res://core/sfx_bank.gd,audio/sfx,Project Team,Runtime Godot synthesis,Original,None,22050 Hz PCM mono,active,Dev
+AUD-MENU-PREVIEW,../AstroParty/lesson1/sound/music_menu2+.mp3,audio/music,Unknown,AstroParty/Menu2.py,Unverified,Pending,MP3,editor-only,Dev

@@ -1,5 +1,7 @@
 extends Node2D
 
+signal collected(id: int,pos: Vector2)
+
 const Catalog = preload("res://data/catalog.gd")
 const SIZE := Vector2(1920,1080)
 const LIMIT := 2
@@ -75,6 +77,7 @@ func advance(tick: int,bodies: Dictionary) -> void:
 			var v := offset(item.pos,ship.position)
 			if v.length() <= ship.radius+19:
 				ship.power = item.kind
+				collected.emit(id,item.pos)
 				items.remove_at(i)
 				break
 			if v.length() <= ship.stats.attraction and v.length() < nearest:

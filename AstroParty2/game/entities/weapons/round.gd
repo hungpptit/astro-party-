@@ -11,6 +11,9 @@ var damage: int = DATA.damage
 var velocity: Vector2
 var remaining: float = DATA.duration / 60.0
 var crossed := false
+var contact := Vector2.ZERO
+var impact := false
+var victim_id := 0
 var initial := true
 
 func launch(slot: int, body: CharacterBody2D) -> void:
@@ -86,11 +89,18 @@ func sweep(dt: float, size: Vector2, wraps: bool, bodies: Dictionary, tick: int,
 			first = entry
 			victim = id
 	if victim != 0:
+		impact = true
+		victim_id = victim
+		contact = position+direction*first
+		if wraps: contact = contact.posmodv(size)
 		# Fan rays share a hit per pilot. Other pilots can still be hit by this volley.
 		var key := 3000000+volley*8+victim if volley>0 else hit_id
 		hits.append({"generation":generation,"tick":tick,"hit_id":key,
 			"source":source_slot,"target":victim,"amount":damage,"kind":&"bullet"})
 		return true
+	if barrier != INF or (outside and not wraps):
+		impact = true
+		contact = endpoint
 	if stop or remaining <= 0.000001:
 		return true
 	crossed = crossed or outside
